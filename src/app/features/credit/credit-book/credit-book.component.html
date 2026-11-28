@@ -249,7 +249,7 @@
         </div>
 
         <ul class="lines" *ngIf="statementLines.length">
-          <li *ngFor="let line of statementLines; trackBy: trackByLine" class="line">
+          <li *ngFor="let line of visibleStatementLines; trackBy: trackByLine" class="line">
             <span class="line-when">{{ line.at | date: 'd MMM yy' }}</span>
             <span class="line-what">
               {{ lineWord(line) }}
@@ -272,7 +272,20 @@
           Nothing on this tab.
         </p>
 
-        <div class="pager" *ngIf="statementTotalPages > 1">
+        <!--
+          ⚠ Settled up only. A tab that still owes always shows its full,
+          paginated history — this never hides debt that is still open.
+        -->
+        <p *ngIf="historyHasMore" class="book-note">
+          <span>Showing the last {{ visibleStatementLines.length }} of
+            {{ statement.lines.totalElements }}. Settled up, so the rest is
+            folded away rather than drawn.</span>
+          <button type="button" class="btn btn-small" (click)="expandHistory()">
+            Show full history
+          </button>
+        </p>
+
+        <div class="pager" *ngIf="!historyCollapsed && statementTotalPages > 1">
           <button type="button" class="btn btn-small" [disabled]="statementPage === 0"
                   (click)="statementGoToPage(statementPage - 1)">Previous</button>
           <span class="pager-where">Page {{ statementPage + 1 }} of {{ statementTotalPages }}</span>

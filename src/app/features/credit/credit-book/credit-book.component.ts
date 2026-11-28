@@ -35,6 +35,13 @@ interface BookRow {
 const BOOK_PAGE_SIZE = 100;
 
 /**
+ * How many lines a settled-up tab shows before the staff member has to ask for
+ * more. A page of 50 still arrives from the server either way — this only
+ * decides how much of it is drawn, and only for someone who owes nothing today.
+ */
+const COLLAPSED_HISTORY_SIZE = 5;
+
+/**
  * Artboard 8 — who owes the shop money, and one person's tab beside it (#14 and #15).
  *
  * ⚠ EVERY FIGURE HERE IS CROSS-BUSINESS AND NEVER YEAR-FILTERED, which is the whole point
@@ -126,6 +133,8 @@ export class CreditBookComponent implements OnInit, OnDestroy {
   statementLoading = false;
   statementError = '';
   statementPage = 0;
+  /** Set once the staff member asks to see a settled tab's full history. */
+  historyExpanded = false;
 
   /** Carries the query, and `''` for "stopped searching" — see `ngOnInit`. */
   private readonly searchProbe = new Subject<string>();
@@ -333,6 +342,7 @@ export class CreditBookComponent implements OnInit, OnDestroy {
     // on this screen is someone else's debt shown against their name.
     this.statement = null;
     this.statementError = '';
+    this.historyExpanded = false;
     // A settle form or confirmation left open belongs to whoever was selected before.
     this.settleFormOpen = false;
     this.settleResult = null;
@@ -345,6 +355,7 @@ export class CreditBookComponent implements OnInit, OnDestroy {
     this.statement = null;
     this.statementError = '';
     this.statementLoading = false;
+    this.historyExpanded = false;
     this.settleFormOpen = false;
     this.settleResult = null;
     this.settleError = '';
@@ -364,6 +375,38 @@ export class CreditBookComponent implements OnInit, OnDestroy {
 
   get statementTotalPages(): number {
     return this.statement?.lines.totalPages ?? 0;
+  }
+
+  /** Whether the person this tab belongs to owes nothing and holds no advance. */
+  get tabIsSettled(): boolean {
+    return !!this.statement && this.statement.outstanding <= 0 && this.statement.advanceHeld <= 0;
+  }
+
+  /**
+   * Whether the line list is showing only the recent few rather than the whole,
+   * paginated, history.
+   *
+   * ⚠ Collapsed by default only for someone settled up, and only until the staff
+   * member asks for more — this never hides debt that is still open, which is
+   * the one case a staff member chasing it needs the full tab for.
+   */
+  get historyCollapsed(): boolean {
+    return this.tabIsSettled && !this.historyExpanded;
+  }
+
+  get visibleStatementLines(): StatementLineResponse[] {
+    return this.historyCollapsed
+      ? this.statementLines.slice(0, COLLAPSED_HISTORY_SIZE)
+      : this.statementLines;
+  }
+
+  /** Whether there is more behind the collapsed view worth asking to see. */
+  get historyHasMore(): boolean {
+    return this.historyCollapsed && this.statementLines.length > COLLAPSED_HISTORY_SIZE;
+  }
+
+  expandHistory(): void {
+    this.historyExpanded = true;
   }
 
   // -- taking a payment (#16) ------------------------------------------------

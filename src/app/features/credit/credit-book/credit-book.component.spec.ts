@@ -525,6 +525,67 @@ describe('CreditBookComponent', () => {
     expect(fixture.nativeElement.querySelector('.line-by').textContent).toContain('Jaydeep');
   });
 
+  // ------------------------------------------------- collapsing a settled tab's history
+
+  function manyLines(count: number): StatementLineResponse[] {
+    return Array.from({ length: count }, (_, i) =>
+      statementLine({ creditRequestId: i + 1, type: i % 2 === 0 ? 'DBT' : 'DPAM', amount: 100 }));
+  }
+
+  it('shows only the last few lines of a settled-up tab, with a way to see the rest', () => {
+    load([row()]);
+    book.select(book.rows[0]);
+    http.expectOne((r) => r.url === `${base}/credit/customers/4821`).flush(
+      statement({
+        outstanding: 0,
+        advanceHeld: 0,
+        lines: { content: manyLines(8), page: 0, size: 50, totalElements: 8, totalPages: 1 }
+      })
+    );
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('.line').length).toBe(5);
+    const expandBtn = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .find((b) => (b as HTMLButtonElement).textContent?.trim() === 'Show full history');
+    expect(expandBtn).toBeTruthy();
+
+    (expandBtn as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('.line').length).toBe(8);
+  });
+
+  it('never collapses a tab that still owes, how ever many lines it has', () => {
+    load([row()]);
+    book.select(book.rows[0]);
+    http.expectOne((r) => r.url === `${base}/credit/customers/4821`).flush(
+      statement({
+        outstanding: 2049,
+        advanceHeld: 0,
+        lines: { content: manyLines(8), page: 0, size: 50, totalElements: 8, totalPages: 1 }
+      })
+    );
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('.line').length).toBe(8);
+    const labels = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .map((b) => (b as HTMLButtonElement).textContent?.trim());
+    expect(labels).not.toContain('Show full history');
+  });
+
+  it('does not offer to expand a settled tab that is already short', () => {
+    load([row()]);
+    book.select(book.rows[0]);
+    http.expectOne((r) => r.url === `${base}/credit/customers/4821`).flush(
+      statement({ outstanding: 0, advanceHeld: 0 }) // the default single line
+    );
+    fixture.detectChanges();
+
+    const labels = Array.from(fixture.nativeElement.querySelectorAll('button'))
+      .map((b) => (b as HTMLButtonElement).textContent?.trim());
+    expect(labels).not.toContain('Show full history');
+  });
+
   /**
    * A 404 is the §2.6 case — an unknown customer or a bank pseudo-customer — and it is
    * refused rather than answered with an empty tab, because an empty tab reads as "owes

@@ -58,7 +58,7 @@
               <li *ngFor="let connection of connectionResults">
                 <button type="button" class="result" (click)="chooseConnection(connection)">
                   <span class="result-main">
-                    <span class="result-name">{{ connection.name }}</span>
+                    <span class="result-name">{{ connection.name || 'No name on file' }}</span>
                     <span class="result-sub mono">{{ connection.connectionNumber }}<span
                       *ngIf="connection.contactNumber"> · {{ connection.contactNumber }}</span></span>
                   </span>
@@ -67,32 +67,147 @@
               </li>
             </ul>
 
-            <!-- ⚠ A box that is not on file still has to be sellable, and the screen
-                 cannot tell "nothing matches" from "nothing is on file" — there is no
-                 count endpoint. So it says what is true either way and offers the path
-                 through as the main action rather than a link underneath. -->
-            <div *ngIf="connectionSearchFoundNothing" class="no-connection">
-              <p class="no-connection-head">Nothing on file for “{{ connectionQuery.trim() }}”</p>
-              <p class="no-connection-note">
-                This list only holds boxes recharged here before, so a new customer will not
-                be in it. Type the box number and pick the operator instead — the sale works
-                the same.
+            <!-- ===================== artboard 3b — nothing on file ===================== -->
+            <div *ngIf="connectionSearchFoundNothing" class="add-connection">
+              <p class="add-connection-head">
+                No connection matches &ldquo;{{ connectionQuery.trim() }}&rdquo;
+                <span class="add-connection-head-aside">— add it now so it's one search away next time</span>
               </p>
-              <button type="button" class="btn btn-dark btn-small" (click)="enterConnectionByHand()">
-                Type the box number
-              </button>
+
+              <div class="add-connection-row">
+                <div class="field">
+                  <label for="add-box">Box number</label>
+                  <input id="add-box" type="text" inputmode="numeric" autocomplete="off"
+                         class="add-box-input mono" [value]="addBoxNumber"
+                         (input)="addBoxNumber = $any($event.target).value; addError = ''">
+                </div>
+                <div class="field">
+                  <span class="field-label">Operator</span>
+                  <div class="chips" role="group" aria-label="Operator">
+                    <button *ngFor="let operator of operators" type="button" class="chip chip-operator"
+                            [class.is-on]="operator.code === addOperatorCode"
+                            [attr.aria-pressed]="operator.code === addOperatorCode"
+                            (click)="chooseAddOperator(operator.code)">{{ operator.name }}</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="rule-light"></div>
+
+              <p class="add-connection-optional">Optional — fill in what you know</p>
+
+              <div class="add-connection-row">
+                <div class="field field-plain">
+                  <label for="add-name">Name</label>
+                  <input id="add-name" type="text" autocomplete="off" class="plain-input"
+                         placeholder="whoever it's for"
+                         [value]="addName" (input)="addName = $any($event.target).value">
+                </div>
+                <div class="field field-plain">
+                  <label for="add-contact">Contact number</label>
+                  <input id="add-contact" type="text" autocomplete="off" class="plain-input mono"
+                         placeholder="a number for this box"
+                         [value]="addContact" (input)="addContact = $any($event.target).value">
+                </div>
+                <div class="field field-plain">
+                  <label for="add-whatsapp">WhatsApp number</label>
+                  <input id="add-whatsapp" type="text" autocomplete="off" class="plain-input mono"
+                         placeholder="for recharge reminders"
+                         [value]="addWhatsapp" (input)="addWhatsapp = $any($event.target).value">
+                </div>
+              </div>
+
+              <p *ngIf="addError" class="entry-error" role="alert">{{ addError }}</p>
+
+              <div class="add-connection-actions">
+                <button type="button" class="btn btn-dark btn-small" [disabled]="!canSaveConnection"
+                        (click)="saveConnectionAndContinue()">
+                  {{ addSaving ? 'Saving…' : 'Save & continue' }}
+                </button>
+                <!-- ⚠ Kept exactly as it already behaved (§20.10) — not a regression. -->
+                <button type="button" class="link" (click)="enterConnectionByHand()">
+                  Just this once — don't save it
+                </button>
+              </div>
             </div>
 
-            <p *ngIf="!connectionSearchFoundNothing" class="field-aside">
+            <p *ngIf="!connectionSearchFoundNothing && !chosenConnection" class="field-aside">
               <button type="button" class="link" (click)="enterConnectionByHand()">
                 Not in the list — type the box number instead
               </button>
             </p>
 
-            <div *ngIf="chosenConnection" class="chosen">
-              <span class="chosen-name">{{ chosenConnection.name }}</span>
-              <span class="mono">{{ chosenConnection.connectionNumber }}</span>
-              <span class="chosen-op">{{ chosenConnection.operatorCode }}</span>
+            <!-- ===================== artboards 3c-1 / 3c-2 — a picked connection ===================== -->
+            <div *ngIf="chosenConnection as connection" class="chosen-card" [class.is-editing]="editingConnection">
+              <div class="chosen-head">
+                <div class="chosen-main">
+                  <div class="chosen-line">
+                    <span class="mono chosen-number">{{ connection.connectionNumber }}</span>
+                    <span class="chosen-op">{{ operatorNameOf(connection.operatorCode) }}</span>
+                    <span class="chosen-name">{{ connection.name || 'No name on file' }}</span>
+                  </div>
+                  <span *ngIf="connectionHint?.known" class="chosen-last">
+                    Last recharge {{ connectionHint?.lastRechargeAt | date: 'd MMM' }} ·
+                    ₹{{ connectionHint?.lastAmount }}
+                  </span>
+                </div>
+                <span *ngIf="editingConnection" class="badge-editing">EDITING</span>
+                <button *ngIf="!editingConnection" type="button" class="btn btn-small"
+                        (click)="openConnectionEditor()">
+                  Edit <span class="keycap" aria-hidden="true">Alt+E</span>
+                </button>
+              </div>
+
+              <!-- the amber nudge — only when a detail is missing, never a popup -->
+              <div *ngIf="!editingConnection && connectionDetailMissing" class="detail-nudge">
+                <span class="detail-nudge-text">No WhatsApp number or contact number on file</span>
+                <button type="button" class="btn btn-small" (click)="openConnectionEditor(true)">
+                  Add them
+                </button>
+              </div>
+
+              <!-- the editor, open inline — 3c-2 -->
+              <div *ngIf="editingConnection" class="edit-form">
+                <div class="rule-light"></div>
+                <div class="add-connection-row">
+                  <div class="field field-plain">
+                    <label for="edit-name">Name</label>
+                    <input #editNameField id="edit-name" type="text" autocomplete="off" class="plain-input"
+                           [value]="editName" (input)="editName = $any($event.target).value">
+                  </div>
+                  <div class="field field-plain">
+                    <label for="edit-contact">Contact number</label>
+                    <input #editContactField id="edit-contact" type="text" autocomplete="off"
+                           class="plain-input mono" placeholder="not on file"
+                           [value]="editContact" (input)="editContact = $any($event.target).value">
+                  </div>
+                  <div class="field field-plain">
+                    <label for="edit-whatsapp">WhatsApp number</label>
+                    <input #editWhatsappField id="edit-whatsapp" type="text" autocomplete="off"
+                           class="plain-input mono" placeholder="not on file"
+                           [value]="editWhatsapp" (input)="editWhatsapp = $any($event.target).value">
+                  </div>
+                </div>
+
+                <div class="immutable-note">
+                  <span class="immutable-note-label">Box &amp; operator</span>
+                  <span>not editable here — they are what the connection is. A wrong box number or
+                    operator is a different connection: add that one, and retire this one on the
+                    Connections screen.</span>
+                </div>
+
+                <p *ngIf="editError" class="entry-error" role="alert">{{ editError }}</p>
+
+                <div class="add-connection-actions">
+                  <button type="button" class="btn btn-dark btn-small" [disabled]="editSaving"
+                          (click)="saveConnectionEdit()">
+                    {{ editSaving ? 'Saving…' : 'Save changes' }}
+                  </button>
+                  <button type="button" class="btn btn-small" [disabled]="editSaving"
+                          (click)="cancelConnectionEdit()">Cancel</button>
+                  <span class="field-aside">Esc cancels. Past sales keep the details they were sold under.</span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -114,8 +229,9 @@
 
         <!-- ---------- operator ----------
              Hidden when a chosen connection already names one: the connection knows
-             its own operator, so asking again would be asking twice. -->
-        <div *ngIf="!chosenConnection" class="field">
+             its own operator, so asking again would be asking twice. Also hidden while
+             artboard 3b's own operator picker is on screen, for the same reason. -->
+        <div *ngIf="!chosenConnection && !connectionSearchFoundNothing" class="field">
           <span class="field-label" id="operator-label">Operator</span>
           <div class="chips" role="group" aria-labelledby="operator-label">
             <button *ngFor="let operator of operators" type="button" class="chip chip-operator"
@@ -130,8 +246,11 @@
 
         <hr class="rule">
 
-        <!-- ---------- amount, and our charge ---------- -->
-        <div class="amount-row">
+        <!-- ---------- amount, and our charge ----------
+             Disabled rather than hidden while artboard 3b's own panel is open — the
+             basket "picks up as soon as the box number is settled", saved or sold just
+             this once either way. -->
+        <div class="amount-row" [class.is-disabled]="connectionSearchFoundNothing">
 
           <div class="field">
             <label for="counter-amount">{{ serviceType === 'TV' ? 'Recharge amount' : 'Amount' }}</label>
@@ -140,15 +259,16 @@
 
               <!-- TV gets a ±₹10 stepper, not chips: Dish TV's commonest amount is 16% of
                    its volume against mobile's 78%, which is too flat for presets to pay. -->
-              <button *ngIf="usesStepper" type="button" class="stepper"
+              <button *ngIf="usesStepper" type="button" class="stepper" [disabled]="connectionSearchFoundNothing"
                       aria-label="Decrease amount by ten rupees" (click)="stepAmount(-10)">−</button>
 
               <input #amountField id="counter-amount" class="amount-input" type="text"
                      inputmode="numeric" autocomplete="off" [value]="amountText"
+                     [disabled]="connectionSearchFoundNothing"
                      (input)="amountText = $any($event.target).value; entryError = ''"
                      (keydown.enter)="addToBasket()">
 
-              <button *ngIf="usesStepper" type="button" class="stepper"
+              <button *ngIf="usesStepper" type="button" class="stepper" [disabled]="connectionSearchFoundNothing"
                       aria-label="Increase amount by ten rupees" (click)="stepAmount(10)">+</button>
 
               <!-- Presets are per operator and come straight from config. The list is
@@ -191,12 +311,17 @@
               <span class="rupee" aria-hidden="true">₹</span>
               <input id="counter-surcharge" class="surcharge-input" type="text"
                      inputmode="numeric" autocomplete="off" [value]="surchargeText"
+                     [disabled]="connectionSearchFoundNothing"
                      (input)="onSurchargeInput($any($event.target).value)"
                      (keydown.enter)="addToBasket()">
             </div>
             <p class="field-note">Kept as its own figure, never folded into the recharge amount.</p>
           </div>
         </div>
+        <p *ngIf="connectionSearchFoundNothing" class="field-note">
+          The amount and the basket pick up as soon as the box number is settled — this box
+          isn't new to the sale, only to the list.
+        </p>
 
         <p *ngIf="entryError" class="entry-error" role="alert">{{ entryError }}</p>
 

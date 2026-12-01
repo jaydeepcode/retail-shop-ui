@@ -5,7 +5,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { PaymentModule } from '../../shared/payment/payment.module';
 import { SectionChromeModule } from '../../shared/section-chrome.module';
 import { environment } from '../../../../environments/environment';
-import { CounterConfigResponse, TransactionResponse } from '../model/recharge.models';
+import { CounterConfigResponse, TransactionResponse, TvConnectionResponse } from '../model/recharge.models';
 import { CounterComponent } from './counter.component';
 import { NumberGroupsPipe } from '../number-groups.pipe';
 
@@ -622,15 +622,17 @@ describe('CounterComponent', () => {
     expect(counter.answerNeedsRoute).toBe(false);
   });
 
-  // ------------------------------------------------- TV, when nothing is on file
+  // ------------------------------------------------- TV, when nothing is on file (artboard 3b)
 
   /**
-   * ⚠ `rc_dishtv_dtls` holds boxes recharged before — 458 on the restore, none at all on a
-   * fresh database — and there is no count endpoint. So "nothing matches" and "nothing is
-   * on file" are indistinguishable from the client, and claiming the first reads as a
-   * broken search when it is the second. It says what is true of both instead.
+   * ⚠ Artboard `TvAdd.dc.html` asserts "No connection matches" outright, reversing the
+   * earlier decision recorded above `connectionSearchFoundNothing` — now that the answer
+   * either way is the same action (add the box), the distinction between "nothing
+   * matches" and "nothing is on file" stopped carrying weight. Followed as the spec,
+   * per `next-session-tv-connections-screens.md`'s own rule for when a document and an
+   * artboard disagree.
    */
-  it('does not claim a failed TV search means no such connection exists', () => {
+  it('offers to add the box inline when nothing matches the search', () => {
     counter.chooseService('TV');
     // The lookup is debounced, so the state the empty result leaves behind is set directly.
     counter.connectionSearching = false;
@@ -640,25 +642,121 @@ describe('CounterComponent', () => {
 
     expect(counter.connectionSearchFoundNothing).toBe(true);
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Nothing on file for');
-    expect(text).toContain('only holds boxes recharged here before');
-    // Never the bare claim that it does not exist.
-    expect(text).not.toContain('No connection matches that');
+    expect(text).toContain('No connection matches');
+    expect(text).toContain('kulkarni');
+    expect(fixture.nativeElement.querySelector('#add-box')).toBeTruthy();
   });
 
-  it('offers typing the box number as the way through, not as a footnote', () => {
+  it('prefills the box number from what was typed', () => {
+    counter.chooseService('TV');
+    counter.connectionSearching = false;
+    counter.connectionResults = [];
+    counter.onConnectionInput('9421500238');
+    fixture.detectChanges();
+
+    expect(counter.addBoxNumber).toBe('9421500238');
+    // This fixture configures exactly one TV operator, so — same rule as
+    // `pickDefaultOperator` — it is the one default worth picking automatically.
+    expect(counter.addOperatorCode).toBe('DISHTV');
+  });
+
+  /**
+   * ⚠ `TvAdd.dc.html`'s "optional" row gives Name/Contact number/WhatsApp number a
+   * plain, sentence-case label — never the bold uppercase treatment Box number and
+   * Operator get. The two must not look like the same kind of field.
+   */
+  it('gives Name/Contact/WhatsApp a plain label, not the Box-number/Operator treatment', () => {
+    counter.chooseService('TV');
+    counter.onConnectionInput('9421500238');
+    fixture.detectChanges();
+
+    const plainLabels = fixture.nativeElement.querySelectorAll('.add-connection .field-plain > label');
+    expect(plainLabels.length).toBe(3);
+    const texts = Array.from(plainLabels).map((el) => (el as HTMLElement).textContent?.trim());
+    expect(texts).toEqual(['Name', 'Contact number', 'WhatsApp number']);
+
+    const boxLabel = fixture.nativeElement.querySelector('label[for="add-box"]');
+    expect(boxLabel.closest('.field-plain')).toBeNull();
+  });
+
+  it('saves a new connection and carries it into the sale, same as a found match', () => {
+    counter.chooseService('TV');
+    counter.onConnectionInput('9421500238');
+    counter.chooseAddOperator('DISHTV');
+    fixture.detectChanges();
+
+    counter.saveConnectionAndContinue();
+    // ⚠ A matcher naming the method, not just the URL — the search this typing already
+    // triggered is a GET to this same path and is still outstanding.
+    const req = http.expectOne({ url: `${base}/tv-connections`, method: 'POST' });
+    expect(req.request.body.dishtvNo).toBe('9421500238');
+    expect(req.request.body.operatorCode).toBe('DISHTV');
+    // Blank optional fields are omitted, not sent as empty strings.
+    expect(req.request.body.contactNum).toBeUndefined();
+    expect(req.request.body.name).toBeUndefined();
+    expect(req.request.body.whatsappNum).toBeUndefined();
+    req.flush({
+      connectionNumber: '9421500238',
+      operatorCode: 'DISHTV',
+      name: null,
+      contactNumber: null,
+      whatsappNumber: null,
+      active: true,
+      retiredOn: null,
+      retiredReason: null
+    });
+    http.expectOne(`${base}/number-hints/TV/9421500238`).flush({
+      known: false, operatorCode: null, routeCode: null, lastAmount: null, lastRechargeAt: null,
+      dishtvNo: null
+    });
+    fixture.detectChanges();
+
+    expect(counter.chosenConnection?.connectionNumber).toBe('9421500238');
+    expect(counter.numberText).toBe('9421500238');
+    expect(counter.operatorCode).toBe('DISHTV');
+  });
+
+  it('treats a 409 on save as a found match, not an error', () => {
+    counter.chooseService('TV');
+    counter.onConnectionInput('9421500238');
+    counter.chooseAddOperator('DISHTV');
+    counter.saveConnectionAndContinue();
+
+    http.expectOne({ url: `${base}/tv-connections`, method: 'POST' }).flush({
+      connectionNumber: '9421500238',
+      operatorCode: 'DISHTV',
+      name: 'Someone Else',
+      contactNumber: '9900000000',
+      whatsappNumber: null,
+      active: true,
+      retiredOn: null,
+      retiredReason: null
+    }, { status: 409, statusText: 'Conflict' });
+    http.expectOne(`${base}/number-hints/TV/9421500238`).flush({
+      known: false, operatorCode: null, routeCode: null, lastAmount: null, lastRechargeAt: null,
+      dishtvNo: null
+    });
+    fixture.detectChanges();
+
+    expect(counter.addError).toBe('');
+    expect(counter.chosenConnection?.name).toBe('Someone Else');
+  });
+
+  it('keeps "Just this once" working exactly as before — not a regression', () => {
     counter.chooseService('TV');
     counter.connectionSearching = false;
     counter.connectionResults = [];
     counter.connectionQuery = 'kulkarni';
     fixture.detectChanges();
 
-    const action = fixture.nativeElement.querySelector('.no-connection .btn') as HTMLButtonElement;
+    const action = Array.from(fixture.nativeElement.querySelectorAll('.add-connection-actions .link'))
+      .find((el) => (el as HTMLElement).textContent?.includes("Just this once")) as HTMLButtonElement;
     expect(action).toBeTruthy();
-    expect(action.textContent?.trim()).toBe('Type the box number');
     action.click();
     fixture.detectChanges();
     expect(counter.tvMode).toBe('manual');
+    // No POST is ever made for this path.
+    http.expectNone(`${base}/tv-connections`);
   });
 
   it('a hand-typed box still sells, with our charge defaulted on', () => {
@@ -929,17 +1027,176 @@ describe('CounterComponent', () => {
     expect(fixture.nativeElement.querySelector('#counter-number')).toBeTruthy();
   });
 
-  it('takes the operator from a chosen connection rather than asking twice', () => {
-    counter.chooseService('TV');
-    counter.chooseConnection({
+  function kulkarni(overrides: Partial<TvConnectionResponse> = {}): TvConnectionResponse {
+    return {
       connectionNumber: '02700431198',
       operatorCode: 'DISHTV',
       name: 'S. R. Kulkarni',
-      contactNumber: '9881203114'
+      contactNumber: '9881203114',
+      whatsappNumber: null,
+      active: true,
+      retiredOn: null,
+      retiredReason: null,
+      ...overrides
+    };
+  }
+
+  function flushConnectionHint(known = false): void {
+    http.expectOne(`${base}/number-hints/TV/02700431198`).flush({
+      known,
+      operatorCode: known ? 'DISHTV' : null,
+      routeCode: known ? 'A1TOPUP' : null,
+      lastAmount: known ? 240 : null,
+      lastRechargeAt: known ? '2026-10-05T00:00:00' : null,
+      dishtvNo: known ? '02700431198' : null
     });
+  }
+
+  it('takes the operator from a chosen connection rather than asking twice', () => {
+    counter.chooseService('TV');
+    counter.chooseConnection(kulkarni());
+    flushConnectionHint();
     fixture.detectChanges();
     expect(counter.numberText).toBe('02700431198');
     expect(counter.operatorCode).toBe('DISHTV');
     expect(fixture.nativeElement.querySelector('.chip-operator')).toBeNull();
+  });
+
+  // ------------------------------------------------- picked connection card (3c-1)
+
+  it('prefills the amount from the connection\'s own last recharge, never a guess', () => {
+    counter.chooseService('TV');
+    counter.chooseConnection(kulkarni());
+    flushConnectionHint(true);
+    fixture.detectChanges();
+
+    expect(counter.amountText).toBe('240');
+    expect(fixture.nativeElement.textContent).toContain('Last recharge');
+  });
+
+  it('shows the amber nudge only when a detail is missing, never when both are on file', () => {
+    counter.chooseService('TV');
+    counter.chooseConnection(kulkarni({ whatsappNumber: null }));
+    flushConnectionHint();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.detail-nudge')).toBeTruthy();
+
+    counter.chooseConnection(kulkarni({ contactNumber: '9881203114', whatsappNumber: '9881203114' }));
+    flushConnectionHint();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.detail-nudge')).toBeNull();
+  });
+
+  it('never opens the editor by itself — only a click does', () => {
+    counter.chooseService('TV');
+    counter.chooseConnection(kulkarni({ whatsappNumber: null }));
+    flushConnectionHint();
+    fixture.detectChanges();
+    expect(counter.editingConnection).toBe(false);
+    expect(fixture.nativeElement.querySelector('.edit-form')).toBeNull();
+  });
+
+  it('"Add them" opens the editor with the cursor in the first empty field', () => {
+    counter.chooseService('TV');
+    counter.chooseConnection(kulkarni({ whatsappNumber: null }));
+    flushConnectionHint();
+    fixture.detectChanges();
+
+    const addThem = fixture.nativeElement.querySelector('.detail-nudge .btn') as HTMLButtonElement;
+    addThem.click();
+    fixture.detectChanges();
+
+    expect(counter.editingConnection).toBe(true);
+    expect(fixture.nativeElement.querySelector('#edit-whatsapp')).toBeTruthy();
+  });
+
+  it('Alt+E opens the editor on a picked connection', () => {
+    counter.chooseService('TV');
+    counter.chooseConnection(kulkarni());
+    flushConnectionHint();
+    fixture.detectChanges();
+
+    counter.onKeydown(new KeyboardEvent('keydown', { key: 'e', altKey: true }));
+    fixture.detectChanges();
+    expect(counter.editingConnection).toBe(true);
+  });
+
+  // ------------------------------------------------- the editor (3c-2)
+
+  it('gives the editor\'s Name/Contact/WhatsApp a plain label too', () => {
+    counter.chooseService('TV');
+    counter.chooseConnection(kulkarni({ whatsappNumber: null }));
+    flushConnectionHint();
+    counter.openConnectionEditor();
+    fixture.detectChanges();
+
+    const plainLabels = fixture.nativeElement.querySelectorAll('.edit-form .field-plain > label');
+    const texts = Array.from(plainLabels).map((el) => (el as HTMLElement).textContent?.trim());
+    expect(texts).toEqual(['Name', 'Contact number', 'WhatsApp number']);
+  });
+
+  it('saves name, contact and WhatsApp, and never the box number or operator', () => {
+    counter.chooseService('TV');
+    counter.chooseConnection(kulkarni({ whatsappNumber: null }));
+    flushConnectionHint();
+    counter.openConnectionEditor();
+    counter.editName = 'S. R. Kulkarni';
+    counter.editContact = '9881203114';
+    counter.editWhatsapp = '9881203114';
+    counter.saveConnectionEdit();
+
+    const req = http.expectOne(`${base}/tv-connections/02700431198`);
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({
+      name: 'S. R. Kulkarni',
+      contactNum: '9881203114',
+      whatsappNum: '9881203114'
+    });
+    req.flush(kulkarni({ whatsappNumber: '9881203114' }));
+    fixture.detectChanges();
+
+    expect(counter.editingConnection).toBe(false);
+    expect(counter.chosenConnection?.whatsappNumber).toBe('9881203114');
+  });
+
+  it('Cancel, or Esc, discards the edit and asks the server nothing', () => {
+    counter.chooseService('TV');
+    counter.chooseConnection(kulkarni());
+    flushConnectionHint();
+    counter.openConnectionEditor();
+    counter.editName = 'Someone else entirely';
+    fixture.detectChanges();
+
+    counter.cancelConnectionEdit();
+    fixture.detectChanges();
+    expect(counter.editingConnection).toBe(false);
+    expect(counter.chosenConnection?.name).toBe('S. R. Kulkarni');
+    http.expectNone(`${base}/tv-connections/02700431198`);
+  });
+
+  it('Esc cancels the open editor without setting the sale aside', () => {
+    counter.chooseService('TV');
+    counter.chooseConnection(kulkarni());
+    flushConnectionHint();
+    counter.openConnectionEditor();
+    fixture.detectChanges();
+
+    counter.onKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(counter.editingConnection).toBe(false);
+    expect(counter.state).toBe('entry');
+  });
+
+  it('never lets the edit form send operatorCode or dishtvNo', () => {
+    counter.chooseService('TV');
+    counter.chooseConnection(kulkarni());
+    flushConnectionHint();
+    counter.openConnectionEditor();
+    counter.saveConnectionEdit();
+
+    const req = http.expectOne(`${base}/tv-connections/02700431198`);
+    expect(req.request.body.operatorCode).toBeUndefined();
+    expect(req.request.body.dishtvNo).toBeUndefined();
+    req.flush(kulkarni());
   });
 });

@@ -1,0 +1,303 @@
+@use '../../shared/tokens' as t;
+
+// Artboard `ConnectionsManage.dc.html` (3d).
+
+:host {
+  display: block;
+  font-family: t.$sans;
+  color: t.$ink;
+}
+
+.connections {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mono { font-family: t.$mono; }
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  background: t.$surface;
+  border: 1px solid t.$border;
+  border-radius: 6px;
+
+  input {
+    flex: 1 1 300px;
+    height: 40px;
+    box-sizing: border-box;
+    padding: 0 13px;
+    border: 1px solid t.$border;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 14px;
+    color: t.$ink;
+    background: t.$surface;
+  }
+
+  select {
+    height: 40px;
+    padding: 0 11px;
+    border: 1px solid t.$border;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 14px;
+    color: t.$ink;
+    background: t.$surface;
+  }
+
+  label { font-size: 13px; color: t.$ink-muted; }
+}
+
+.toolbar-grow { flex-grow: 1; }
+
+.toolbar-note {
+  font-size: 12px;
+  color: t.$ink-muted;
+}
+
+.connections-hint,
+.connections-none {
+  margin: 0;
+  font-size: 13px;
+  color: t.$ink-muted;
+}
+
+.connections-fault {
+  margin: 0;
+  padding: 10px 13px;
+  border-radius: 4px;
+  border: 1px solid #e0b4b0;
+  background: #fdf6f5;
+  font-size: 13px;
+  color: #8a1c16;
+}
+
+// One card: the table and the footer share this single rounded border, exactly as the
+// artboard draws it — not two boxes with a gap between them.
+.connections-card {
+  display: flex;
+  flex-direction: column;
+  background: t.$surface;
+  border: 1px solid t.$border;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.connections-none {
+  padding: 16px 18px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+
+  th {
+    padding: 10px 14px;
+    text-align: left;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: t.$ink-muted;
+    background: t.$surface-sunk;
+    border-bottom: 1px solid t.$border-light;
+    white-space: nowrap;
+
+    // The artboard gives the two edge columns more breathing room than the middle three.
+    &:first-child, &:last-child { padding-left: 18px; padding-right: 18px; }
+  }
+
+  .conn-status-col { width: 320px; }
+
+  td {
+    padding: 13px 14px;
+    border-bottom: 1px solid #f0f2f6;
+    vertical-align: top;
+
+    &:first-child, &:last-child { padding-left: 18px; padding-right: 18px; }
+  }
+
+  tbody tr:last-child td { border-bottom: 0; }
+}
+
+.conn-number { font-weight: 600; }
+
+.conn-operator {
+  font-weight: 600;
+  color: t.$primary-dark;
+}
+
+.conn-contact {
+  margin-top: 2px;
+  color: t.$ink-muted;
+  font-size: 12px;
+}
+
+.conn-linked { color: t.$ink-muted; }
+
+.conn-row-retired {
+  opacity: 0.55;
+
+  .conn-number { text-decoration: line-through; }
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.badge-active {
+  background: #def0e5;
+  color: t.$badge-ok;
+}
+
+.badge-retired {
+  background: t.$border-light;
+  color: t.$ink-muted;
+}
+
+.conn-retired-note {
+  margin-left: 8px;
+  font-size: 12px;
+  color: t.$ink-muted;
+}
+
+.conn-status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.conn-status-grow { flex-grow: 1; }
+
+// ⚠ The wide cell a retiring row collapses into — Name/contact/WhatsApp, Linked customer
+// and Status merge into one `colspan="3"` cell, so the confirm panel gets the row's full
+// width rather than being squeezed into the Status column alone.
+.conn-retiring-cell {
+  padding-bottom: 16px !important;
+}
+
+.conn-retiring-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 13px;
+
+  .mono {
+    color: t.$ink-muted;
+    font-size: 12px;
+  }
+}
+
+.btn {
+  border-radius: 4px;
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled { opacity: 0.45; cursor: not-allowed; }
+}
+
+.btn-small {
+  height: 30px;
+  padding: 0 12px;
+  border-color: t.$border;
+  background: t.$surface;
+  color: t.$ink;
+  font-size: 12px;
+}
+
+.btn-danger {
+  height: 34px;
+  padding: 0 14px;
+  background: #a3201a;
+  color: #ffffff;
+  font-size: 12px;
+}
+
+.retire-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 15px;
+  border: 1px solid t.$border;
+  border-radius: 5px;
+  background: t.$surface;
+}
+
+.retire-panel-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: t.$ink-muted;
+}
+
+.retire-reason {
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid t.$border;
+  border-radius: 4px;
+  font-size: 13px;
+  font-family: inherit;
+  color: t.$ink;
+  background: t.$surface;
+}
+
+.retire-panel-note {
+  font-size: 11px;
+  color: t.$ink-muted;
+}
+
+.retire-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.connections-footer {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  padding: 12px 18px;
+  background: t.$surface-sunk;
+  border-top: 1px solid t.$border-light;
+  font-size: 12px;
+  color: t.$ink-muted;
+}
+
+.connections-footer-grow { flex-grow: 1; }
+
+.connections-count {
+  display: flex;
+  align-items: baseline;
+}
+
+.connections-count-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: t.$ink-muted;
+}
+
+.connections-count-figure {
+  margin-left: 7px;
+  font-size: 15px;
+  font-weight: 600;
+  color: t.$ink;
+}

@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
+  AddTvConnectionRequest,
   CounterConfigResponse,
   CreateCustomerRequest,
   CreditBookRowResponse,
@@ -11,6 +12,7 @@ import {
   CreditSettlementResponse,
   CreditStatementResponse,
   DaySummaryResponse,
+  EditTvConnectionRequest,
   HistoryPageResponse,
   HistoryQuery,
   MarkCompleteRequest,
@@ -21,6 +23,7 @@ import {
   RechargeWorkItemResponse,
   RefundRechargeRequest,
   RefundResponse,
+  RetireTvConnectionRequest,
   RetryRechargeRequest,
   RetryRechargeResponse,
   ServiceType,
@@ -82,11 +85,51 @@ export class RechargeApiService {
     );
   }
 
-  /** Artboard 3's connection search. The server requires `query` to be 2 characters or more. */
-  tvConnections(query: string, limit = 20): Observable<TvConnectionResponse[]> {
-    return this.http.get<TvConnectionResponse[]>(`${this.base}/tv-connections`, {
-      params: new HttpParams().set('query', query).set('limit', limit)
-    });
+  /**
+   * Artboard 3's connection search, and the standalone Connections screen's (3d). The
+   * server requires `query` to be 2 characters or more.
+   *
+   * `includeRetired` is for 3d only — the counter's own search always omits it, which
+   * defaults to `false` server-side, since a retired box is not a thing to sell to.
+   */
+  tvConnections(query: string, limit = 20, includeRetired = false): Observable<TvConnectionResponse[]> {
+    let params = new HttpParams().set('query', query).set('limit', limit);
+    if (includeRetired) {
+      params = params.set('includeRetired', true);
+    }
+    return this.http.get<TvConnectionResponse[]>(`${this.base}/tv-connections`, { params });
+  }
+
+  /**
+   * Add a TV connection (artboard 3b). `dishtvNo` is a client-supplied primary key — a
+   * duplicate comes back as a 409 carrying the EXISTING row, read with
+   * `asExistingTvConnection` in `recharge-error.ts`, same pattern as `createCustomer`.
+   */
+  addTvConnection(request: AddTvConnectionRequest): Observable<TvConnectionResponse> {
+    return this.http.post<TvConnectionResponse>(`${this.base}/tv-connections`, request);
+  }
+
+  /**
+   * Edit a connection's name/contact/WhatsApp (artboard 3c-2). No `dishtvNo`/`operatorCode`
+   * field — both are immutable once a connection exists (§20.11).
+   */
+  editTvConnection(dishtvNo: string, request: EditTvConnectionRequest): Observable<TvConnectionResponse> {
+    return this.http.put<TvConnectionResponse>(
+      `${this.base}/tv-connections/${encodeURIComponent(dishtvNo)}`, request
+    );
+  }
+
+  /**
+   * Retire a connection (artboard 3d). Idempotent on an already-retired one — a repeat
+   * call returns 200 with the existing retired state rather than a 409.
+   */
+  retireTvConnection(
+    dishtvNo: string,
+    request: RetireTvConnectionRequest = {}
+  ): Observable<TvConnectionResponse> {
+    return this.http.post<TvConnectionResponse>(
+      `${this.base}/tv-connections/${encodeURIComponent(dishtvNo)}/retire`, request
+    );
   }
 
   searchCustomers(query: string, limit = 20): Observable<CreditCustomerResponse[]> {

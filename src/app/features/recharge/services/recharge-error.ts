@@ -4,7 +4,8 @@ import {
   CreditSettlementResponse,
   ErrorCode,
   ErrorResponse,
-  ResidualMode
+  ResidualMode,
+  TvConnectionResponse
 } from '../model/recharge.models';
 
 /**
@@ -61,6 +62,24 @@ export function asExistingCustomer(error: unknown): CreateCustomerRequestResult 
   }
   const body = error.error as CreateCustomerRequestResult | null;
   return body && typeof body === 'object' && typeof body.existingCustomerId === 'number'
+    ? body
+    : null;
+}
+
+/**
+ * The existing connection a duplicate-box-number 409 names, or `null` when this is not one.
+ *
+ * ⚠ `POST /recharge/tv-connections` answers 409 with the EXISTING `TvConnectionResponse`
+ * rather than the usual `ErrorResponse` — the same pattern `asExistingCustomer` reads for
+ * a duplicate mobile — so artboard 3b's "Save & continue" can treat someone else's
+ * just-added box as a found match instead of a bare conflict.
+ */
+export function asExistingTvConnection(error: unknown): TvConnectionResponse | null {
+  if (!(error instanceof HttpErrorResponse) || error.status !== 409) {
+    return null;
+  }
+  const body = error.error as TvConnectionResponse | null;
+  return body && typeof body === 'object' && typeof body.connectionNumber === 'string'
     ? body
     : null;
 }

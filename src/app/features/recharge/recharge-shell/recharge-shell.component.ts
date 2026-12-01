@@ -22,7 +22,10 @@ export class RechargeShellComponent implements OnInit, OnDestroy {
     // History carries no badge — nothing in it is ever pending.
     { label: 'History', link: 'history' },
     { label: 'Float top-up', link: 'float' },
-    { label: 'Rates', link: 'rates' }
+    { label: 'Rates', link: 'rates' },
+    // Artboard `ConnectionsManage.dc.html` — its own screen, reached independently of
+    // the counter, never a counter state. Last in the bar, so it is Alt+6.
+    { label: 'Connections', link: 'connections' }
   ];
 
   /** The four wallets of §2.4. Balances are not stubbed with figures — see the template. */

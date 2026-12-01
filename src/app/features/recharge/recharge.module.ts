@@ -4,6 +4,7 @@ import { RouterModule, Routes } from '@angular/router';
 import { PaymentModule } from '../shared/payment/payment.module';
 import { SectionChromeModule } from '../shared/section-chrome.module';
 import { SectionPlaceholderComponent } from '../shared/section-placeholder/section-placeholder.component';
+import { ConnectionsComponent } from './connections/connections.component';
 import { CounterComponent } from './counter/counter.component';
 import { FailureComponent } from './failure/failure.component';
 import { HistoryComponent } from './history/history.component';
@@ -36,6 +37,12 @@ const routes: Routes = [
         data: { floatStrip: false }
       },
       { path: 'history', component: HistoryComponent },
+      {
+        path: 'connections',
+        component: ConnectionsComponent,
+        // Artboard 3d carries no float strip — it is never part of a sale.
+        data: { floatStrip: false }
+      },
       {
         path: 'float',
         component: SectionPlaceholderComponent,
@@ -79,6 +86,7 @@ const routes: Routes = [
     WorklistComponent,
     FailureComponent,
     HistoryComponent,
+    ConnectionsComponent,
     NumberGroupsPipe
   ]
 })

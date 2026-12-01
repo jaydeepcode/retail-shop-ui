@@ -816,3 +816,207 @@ select {
   line-height: 1.5;
   color: t.$ink-muted;
 }
+
+// ---------------------------------------------------------------- amount, disabled under 3b
+
+.amount-row.is-disabled {
+  opacity: 0.45;
+}
+
+// ---------------------------------------------------------------- artboard 3b — inline add
+
+.rule-light {
+  height: 1px;
+  background: t.$border-light;
+}
+
+.add-connection {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 700px;
+  margin-top: 4px;
+  padding: 16px 18px;
+  border: 1px solid t.$border;
+  border-radius: 6px;
+  background: t.$surface-sunk;
+}
+
+.add-connection-head {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.add-connection-head-aside {
+  font-size: 12px;
+  font-weight: 400;
+  color: t.$ink-muted;
+}
+
+.add-connection-optional {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: t.$ink-muted;
+}
+
+.add-connection-row {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.add-connection-row .field {
+  flex: 1 1 180px;
+}
+
+// ⚠ Name/Contact number/WhatsApp number are NOT the Box-number/Operator treatment — the
+// artboards (`TvAdd.dc.html`'s "optional" row, `TvEdit.dc.html`'s editor) give these three
+// a plain, sentence-case label, never the bold uppercase one `.field > label` sets as its
+// default for Box number/Operator/Recharge amount/Our charge.
+.field-plain > label {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  color: t.$ink-muted;
+}
+
+.plain-input {
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid t.$border;
+  border-radius: 4px;
+  font-size: 14px;
+}
+
+.add-box-input {
+  height: 42px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 2px solid t.$primary;
+  border-radius: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  max-width: 200px;
+}
+
+.add-connection-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+// ---------------------------------------------------------------- artboards 3c-1 / 3c-2
+
+.chosen-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 14px 18px;
+  border: 2px solid t.$primary;
+  border-radius: 6px;
+  background: t.$surface;
+}
+
+.chosen-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.chosen-main {
+  flex-grow: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.chosen-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.chosen-number {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.chosen-op {
+  font-size: 13px;
+  font-weight: 600;
+  color: t.$primary-dark;
+}
+
+.chosen-name {
+  font-size: 13px;
+}
+
+.chosen-last {
+  font-size: 12px;
+  color: t.$ink-muted;
+}
+
+.badge-editing {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 3px;
+  background: t.$primary-tint;
+  color: t.$primary-dark;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.detail-nudge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: #fff3df;
+  border: 1px solid #e3a857;
+}
+
+.detail-nudge-text {
+  flex-grow: 1;
+  font-size: 12px;
+  color: #6e3c00;
+}
+
+.edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.immutable-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 4px;
+  background: t.$surface-sunk;
+  border: 1px solid t.$border-light;
+  font-size: 12px;
+  color: t.$ink-muted;
+}
+
+.immutable-note-label {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: t.$ink-muted;
+}

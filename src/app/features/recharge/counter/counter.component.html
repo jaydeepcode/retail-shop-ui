@@ -97,20 +97,21 @@
               <p class="add-connection-optional">Optional — fill in what you know</p>
 
               <div class="add-connection-row">
-                <div class="field">
+                <div class="field field-plain">
                   <label for="add-name">Name</label>
-                  <input id="add-name" type="text" autocomplete="off" placeholder="whoever it's for"
+                  <input id="add-name" type="text" autocomplete="off" class="plain-input"
+                         placeholder="whoever it's for"
                          [value]="addName" (input)="addName = $any($event.target).value">
                 </div>
-                <div class="field">
+                <div class="field field-plain">
                   <label for="add-contact">Contact number</label>
-                  <input id="add-contact" type="text" autocomplete="off" class="mono"
+                  <input id="add-contact" type="text" autocomplete="off" class="plain-input mono"
                          placeholder="a number for this box"
                          [value]="addContact" (input)="addContact = $any($event.target).value">
                 </div>
-                <div class="field">
+                <div class="field field-plain">
                   <label for="add-whatsapp">WhatsApp number</label>
-                  <input id="add-whatsapp" type="text" autocomplete="off" class="mono"
+                  <input id="add-whatsapp" type="text" autocomplete="off" class="plain-input mono"
                          placeholder="for recharge reminders"
                          [value]="addWhatsapp" (input)="addWhatsapp = $any($event.target).value">
                 </div>
@@ -169,21 +170,21 @@
               <div *ngIf="editingConnection" class="edit-form">
                 <div class="rule-light"></div>
                 <div class="add-connection-row">
-                  <div class="field">
+                  <div class="field field-plain">
                     <label for="edit-name">Name</label>
-                    <input #editNameField id="edit-name" type="text" autocomplete="off"
+                    <input #editNameField id="edit-name" type="text" autocomplete="off" class="plain-input"
                            [value]="editName" (input)="editName = $any($event.target).value">
                   </div>
-                  <div class="field">
+                  <div class="field field-plain">
                     <label for="edit-contact">Contact number</label>
-                    <input #editContactField id="edit-contact" type="text" autocomplete="off" class="mono"
-                           placeholder="not on file"
+                    <input #editContactField id="edit-contact" type="text" autocomplete="off"
+                           class="plain-input mono" placeholder="not on file"
                            [value]="editContact" (input)="editContact = $any($event.target).value">
                   </div>
-                  <div class="field">
+                  <div class="field field-plain">
                     <label for="edit-whatsapp">WhatsApp number</label>
-                    <input #editWhatsappField id="edit-whatsapp" type="text" autocomplete="off" class="mono"
-                           placeholder="not on file"
+                    <input #editWhatsappField id="edit-whatsapp" type="text" autocomplete="off"
+                           class="plain-input mono" placeholder="not on file"
                            [value]="editWhatsapp" (input)="editWhatsapp = $any($event.target).value">
                   </div>
                 </div>

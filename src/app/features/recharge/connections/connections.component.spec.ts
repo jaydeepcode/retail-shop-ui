@@ -2,7 +2,7 @@ import { HttpClientTestingModule, HttpTestingController } from '@angular/common/
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../../environments/environment';
-import { TvConnectionResponse } from '../model/recharge.models';
+import { CounterConfigResponse, TvConnectionResponse } from '../model/recharge.models';
 import { ConnectionsComponent } from './connections.component';
 
 function row(overrides: Partial<TvConnectionResponse> = {}): TvConnectionResponse {
@@ -18,6 +18,19 @@ function row(overrides: Partial<TvConnectionResponse> = {}): TvConnectionRespons
     ...overrides
   };
 }
+
+const CONFIG: CounterConfigResponse = {
+  operators: [
+    { code: 'DISHTV', name: 'Dish TV', serviceType: 'TV', defaultRouteCode: 'A1TOPUP', presets: [] }
+  ],
+  routes: [{ code: 'A1TOPUP', name: 'A1Topup' }],
+  creditWarningDays: 30,
+  fyStartMonth: 4,
+  currentFinancialYear: '2026-27',
+  changeDisplayThreshold: 5,
+  surchargeDefaultTv: 10,
+  surchargeDefaultMobile: 0
+};
 
 describe('ConnectionsComponent', () => {
   let fixture: ComponentFixture<ConnectionsComponent>;
@@ -35,6 +48,7 @@ describe('ConnectionsComponent', () => {
     component = fixture.componentInstance;
     http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
+    http.expectOne(`${base}/config`).flush(CONFIG);
   });
 
   afterEach(() => {
@@ -130,6 +144,34 @@ describe('ConnectionsComponent', () => {
 
     expect(component.retiringNumber).toBeNull();
     expect(component.rows[0].active).toBe(false);
+  }));
+
+  /**
+   * ⚠ The artboard's own mid-retire row merges Name/contact/WhatsApp, Linked customer
+   * and Status into one wide `colspan="3"` cell — the confirm panel gets the row's full
+   * width, not the narrow Status column alone.
+   */
+  it('gives the confirm panel the row\'s full width while retiring, not just the Status column', fakeAsync(() => {
+    component.onQuery('pa');
+    tick(300);
+    http.expectOne(() => true).flush([row()]);
+    fixture.detectChanges();
+
+    component.startRetire(row());
+    fixture.detectChanges();
+    const retiringCell = fixture.nativeElement.querySelector('.conn-retiring-cell') as HTMLTableCellElement;
+    expect(retiringCell).toBeTruthy();
+    expect(retiringCell.colSpan).toBe(3);
+    expect(retiringCell.querySelector('.retire-panel')).toBeTruthy();
+  }));
+
+  it('shows an operator\'s human name, never the lookup code', fakeAsync(() => {
+    component.onQuery('pa');
+    tick(300);
+    http.expectOne(() => true).flush([row()]);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.conn-operator')?.textContent?.trim()).toBe('Dish TV');
   }));
 
   it('sends a typed reason, trimmed, or omits it entirely', fakeAsync(() => {

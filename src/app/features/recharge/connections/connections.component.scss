@@ -77,20 +77,25 @@
   color: #8a1c16;
 }
 
-.connections-table-wrap {
+// One card: the table and the footer share this single rounded border, exactly as the
+// artboard draws it — not two boxes with a gap between them.
+.connections-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  background: t.$surface;
+  border: 1px solid t.$border;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.connections-none {
+  padding: 16px 18px;
 }
 
 .table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
-  background: t.$surface;
-  border: 1px solid t.$border;
-  border-radius: 6px;
-  overflow: hidden;
 
   th {
     padding: 10px 14px;
@@ -103,12 +108,19 @@
     background: t.$surface-sunk;
     border-bottom: 1px solid t.$border-light;
     white-space: nowrap;
+
+    // The artboard gives the two edge columns more breathing room than the middle three.
+    &:first-child, &:last-child { padding-left: 18px; padding-right: 18px; }
   }
 
+  .conn-status-col { width: 320px; }
+
   td {
-    padding: 12px 14px;
+    padding: 13px 14px;
     border-bottom: 1px solid #f0f2f6;
     vertical-align: top;
+
+    &:first-child, &:last-child { padding-left: 18px; padding-right: 18px; }
   }
 
   tbody tr:last-child td { border-bottom: 0; }
@@ -169,6 +181,26 @@
 }
 
 .conn-status-grow { flex-grow: 1; }
+
+// ⚠ The wide cell a retiring row collapses into — Name/contact/WhatsApp, Linked customer
+// and Status merge into one `colspan="3"` cell, so the confirm panel gets the row's full
+// width rather than being squeezed into the Status column alone.
+.conn-retiring-cell {
+  padding-bottom: 16px !important;
+}
+
+.conn-retiring-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 13px;
+
+  .mono {
+    color: t.$ink-muted;
+    font-size: 12px;
+  }
+}
 
 .btn {
   border-radius: 4px;
@@ -240,13 +272,32 @@
 .connections-footer {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 30px;
   padding: 12px 18px;
   background: t.$surface-sunk;
-  border: 1px solid t.$border;
-  border-radius: 6px;
+  border-top: 1px solid t.$border-light;
   font-size: 12px;
   color: t.$ink-muted;
 }
 
 .connections-footer-grow { flex-grow: 1; }
+
+.connections-count {
+  display: flex;
+  align-items: baseline;
+}
+
+.connections-count-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: t.$ink-muted;
+}
+
+.connections-count-figure {
+  margin-left: 7px;
+  font-size: 15px;
+  font-weight: 600;
+  color: t.$ink;
+}

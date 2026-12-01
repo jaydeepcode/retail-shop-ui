@@ -25,7 +25,10 @@
   <p *ngIf="searching" class="connections-hint">Searching…</p>
   <p *ngIf="searchError" class="connections-fault" role="alert">{{ searchError }}</p>
 
-  <div class="connections-table-wrap" *ngIf="!queryTooShort && !searchError">
+  <!-- One card: the table, a spacer, and the footer — not two boxes with a gap between
+       them, which is how the artboard draws it (one rounded panel, the footer pinned to
+       its bottom edge with its own border-top and shaded background). -->
+  <div class="connections-card" *ngIf="!queryTooShort && !searchError">
 
     <table class="table" *ngIf="visibleRows.length">
       <caption class="visually-hidden">Connections matching the search</caption>
@@ -35,63 +38,80 @@
           <th scope="col">Operator</th>
           <th scope="col">Name &middot; contact &middot; WhatsApp</th>
           <th scope="col">Linked customer</th>
-          <th scope="col">Status</th>
+          <th scope="col" class="conn-status-col">Status</th>
         </tr>
       </thead>
       <tbody>
         <tr *ngFor="let row of visibleRows; trackBy: trackByConnection" class="conn-row"
             [class.conn-row-retired]="!row.active">
           <td class="mono conn-number">{{ row.connectionNumber }}</td>
-          <td class="conn-operator">{{ row.operatorCode }}</td>
-          <td>
-            <div>{{ row.name || 'No name on file' }}</div>
-            <div class="mono conn-contact">
-              {{ row.contactNumber || 'no contact on file' }}<span
-                *ngIf="row.whatsappNumber"> &middot; WA {{ row.whatsappNumber }}</span>
-            </div>
-          </td>
-          <!-- ⚠ Always "—". `TvConnectionResponse` carries no `customerId` at all —
-               design-domain.md §4.6 assigns that column to cutover work, and no endpoint
-               here reads or writes it, so there is nothing to compute. -->
-          <td class="conn-linked">&mdash;</td>
-          <td>
-            <ng-container *ngIf="row.active">
-              <div class="conn-status-row" *ngIf="!isRetiring(row)">
-                <span class="badge badge-active">ACTIVE</span>
-                <div class="conn-status-grow"></div>
-                <button type="button" class="btn btn-small" (click)="startRetire(row)">
-                  Retire
-                </button>
-              </div>
+          <td class="conn-operator">{{ operatorNameOf(row.operatorCode) }}</td>
 
-              <div class="retire-panel" *ngIf="isRetiring(row)">
-                <div class="retire-panel-label">Retire this connection &mdash; reason is optional</div>
-                <input type="text" class="retire-reason"
-                       placeholder="e.g. replaced with a new box, box retired, entered by mistake"
-                       aria-label="Reason for retiring" [(ngModel)]="retireReason">
-                <div class="retire-panel-note">
-                  It stops appearing here and at the counter. Nothing is deleted, and every
-                  past sale still points at it unchanged.
-                </div>
-                <p *ngIf="retireError" class="connections-fault" role="alert">{{ retireError }}</p>
-                <div class="retire-actions">
-                  <button type="button" class="btn btn-danger" [disabled]="retiring"
-                          (click)="confirmRetire(row)">
-                    {{ retiring ? 'Retiring…' : 'Retire connection' }}
+          <!-- ⚠ COLLAPSES TO ONE `colspan="3"` CELL WHILE RETIRING — the artboard's own
+               mid-retire row merges Name/contact/WhatsApp, Linked customer and Status into
+               one wide cell so the confirm panel gets the full row's width, not the narrow
+               Status column alone. -->
+          <ng-container *ngIf="!isRetiring(row)">
+            <td>
+              <div>{{ row.name || 'No name on file' }}</div>
+              <div class="mono conn-contact">
+                {{ row.contactNumber || 'no contact on file' }}<span
+                  *ngIf="row.whatsappNumber"> &middot; WA {{ row.whatsappNumber }}</span>
+              </div>
+            </td>
+            <!-- ⚠ Always "—". `TvConnectionResponse` carries no `customerId` at all —
+                 design-domain.md §4.6 assigns that column to cutover work, and no endpoint
+                 here reads or writes it, so there is nothing to compute. -->
+            <td class="conn-linked">&mdash;</td>
+            <td>
+              <ng-container *ngIf="row.active">
+                <div class="conn-status-row">
+                  <span class="badge badge-active">ACTIVE</span>
+                  <div class="conn-status-grow"></div>
+                  <button type="button" class="btn btn-small" (click)="startRetire(row)">
+                    Retire
                   </button>
-                  <button type="button" class="btn btn-small" [disabled]="retiring"
-                          (click)="closeRetirePanel()">Cancel</button>
                 </div>
-              </div>
-            </ng-container>
+              </ng-container>
 
-            <ng-container *ngIf="!row.active">
-              <span class="badge badge-retired">RETIRED</span>
-              <span class="conn-retired-note">
-                {{ row.retiredOn | date: 'd MMM' }}<span
-                  *ngIf="row.retiredReason"> &middot; {{ row.retiredReason }}</span>
+              <ng-container *ngIf="!row.active">
+                <span class="badge badge-retired">RETIRED</span>
+                <span class="conn-retired-note">
+                  {{ row.retiredOn | date: 'd MMM' }}<span
+                    *ngIf="row.retiredReason"> &middot; {{ row.retiredReason }}</span>
+                </span>
+              </ng-container>
+            </td>
+          </ng-container>
+
+          <td *ngIf="isRetiring(row)" colspan="3" class="conn-retiring-cell">
+            <div class="conn-retiring-summary">
+              <span>{{ row.name || 'No name on file' }}</span>
+              <span class="mono">
+                {{ row.contactNumber || 'no contact on file' }}<span
+                  *ngIf="row.whatsappNumber"> &middot; WA {{ row.whatsappNumber }}</span><span
+                  *ngIf="!row.whatsappNumber"> &middot; no WhatsApp on file</span>
               </span>
-            </ng-container>
+            </div>
+            <div class="retire-panel">
+              <div class="retire-panel-label">Retire this connection &mdash; reason is optional</div>
+              <input type="text" class="retire-reason"
+                     placeholder="e.g. replaced with a new box, box retired, entered by mistake"
+                     aria-label="Reason for retiring" [(ngModel)]="retireReason">
+              <div class="retire-panel-note">
+                It stops appearing here and at the counter. Nothing is deleted, and every
+                past sale still points at it unchanged.
+              </div>
+              <p *ngIf="retireError" class="connections-fault" role="alert">{{ retireError }}</p>
+              <div class="retire-actions">
+                <button type="button" class="btn btn-danger" [disabled]="retiring"
+                        (click)="confirmRetire(row)">
+                  {{ retiring ? 'Retiring…' : 'Retire connection' }}
+                </button>
+                <button type="button" class="btn btn-small" [disabled]="retiring"
+                        (click)="closeRetirePanel()">Cancel</button>
+              </div>
+            </div>
           </td>
         </tr>
       </tbody>
@@ -109,7 +129,10 @@
       <!-- ⚠ Not "N of 458" — there is no count endpoint, so a total cannot be shown
            honestly. The server caps a search at 100 rows; narrow the search further if
            this is hit. -->
-      <span>Showing {{ visibleRows.length }}{{ atSearchLimit ? '+' : '' }}</span>
+      <div class="connections-count">
+        <span class="connections-count-label">Showing</span>
+        <span class="mono connections-count-figure">{{ visibleRows.length }}{{ atSearchLimit ? '+' : '' }}</span>
+      </div>
       <div class="connections-footer-grow"></div>
       <span class="connections-footer-note">
         No add or edit here &mdash; add happens at the counter when a sale finds no match;

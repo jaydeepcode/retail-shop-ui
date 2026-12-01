@@ -660,6 +660,25 @@ describe('CounterComponent', () => {
     expect(counter.addOperatorCode).toBe('DISHTV');
   });
 
+  /**
+   * ⚠ `TvAdd.dc.html`'s "optional" row gives Name/Contact number/WhatsApp number a
+   * plain, sentence-case label — never the bold uppercase treatment Box number and
+   * Operator get. The two must not look like the same kind of field.
+   */
+  it('gives Name/Contact/WhatsApp a plain label, not the Box-number/Operator treatment', () => {
+    counter.chooseService('TV');
+    counter.onConnectionInput('9421500238');
+    fixture.detectChanges();
+
+    const plainLabels = fixture.nativeElement.querySelectorAll('.add-connection .field-plain > label');
+    expect(plainLabels.length).toBe(3);
+    const texts = Array.from(plainLabels).map((el) => (el as HTMLElement).textContent?.trim());
+    expect(texts).toEqual(['Name', 'Contact number', 'WhatsApp number']);
+
+    const boxLabel = fixture.nativeElement.querySelector('label[for="add-box"]');
+    expect(boxLabel.closest('.field-plain')).toBeNull();
+  });
+
   it('saves a new connection and carries it into the sale, same as a found match', () => {
     counter.chooseService('TV');
     counter.onConnectionInput('9421500238');
@@ -1103,6 +1122,18 @@ describe('CounterComponent', () => {
   });
 
   // ------------------------------------------------- the editor (3c-2)
+
+  it('gives the editor\'s Name/Contact/WhatsApp a plain label too', () => {
+    counter.chooseService('TV');
+    counter.chooseConnection(kulkarni({ whatsappNumber: null }));
+    flushConnectionHint();
+    counter.openConnectionEditor();
+    fixture.detectChanges();
+
+    const plainLabels = fixture.nativeElement.querySelectorAll('.edit-form .field-plain > label');
+    const texts = Array.from(plainLabels).map((el) => (el as HTMLElement).textContent?.trim());
+    expect(texts).toEqual(['Name', 'Contact number', 'WhatsApp number']);
+  });
 
   it('saves name, contact and WhatsApp, and never the box number or operator', () => {
     counter.chooseService('TV');

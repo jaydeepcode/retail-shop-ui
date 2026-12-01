@@ -1,6 +1,6 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { Subject, Subscription, catchError, debounceTime, of, switchMap } from 'rxjs';
-import { RetireTvConnectionRequest, TvConnectionResponse } from '../model/recharge.models';
+import { OperatorConfig, RetireTvConnectionRequest, TvConnectionResponse } from '../model/recharge.models';
 import { RechargeApiService } from '../services/recharge-api.service';
 import { errorSentence } from '../services/recharge-error';
 
@@ -53,12 +53,22 @@ export class ConnectionsComponent implements OnInit, OnDestroy {
   retiring = false;
   retireError = '';
 
+  /** For `operatorNameOf` — the artboard's own rows show "Dish TV", never "DISHTV". */
+  private operators: OperatorConfig[] = [];
+
   private readonly searchProbe = new Subject<{ query: string; includeRetired: boolean }>();
   private readonly subscriptions = new Subscription();
 
   constructor(private api: RechargeApiService) {}
 
   ngOnInit(): void {
+    this.subscriptions.add(
+      this.api.config().subscribe({
+        next: (config) => (this.operators = config.operators),
+        error: () => undefined
+      })
+    );
+
     this.subscriptions.add(
       this.searchProbe
         .pipe(
@@ -192,5 +202,11 @@ export class ConnectionsComponent implements OnInit, OnDestroy {
 
   trackByConnection(_index: number, row: TvConnectionResponse): string {
     return row.connectionNumber;
+  }
+
+  /** An operator's human name — "Dish TV", never the lookup code "DISHTV" (artboard's own
+   *  sample rows), same rule the counter's `operatorNameOf` follows. */
+  operatorNameOf(code: string): string {
+    return this.operators.find((operator) => operator.code === code)?.name ?? code;
   }
 }

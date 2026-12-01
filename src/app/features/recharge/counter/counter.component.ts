@@ -2,12 +2,15 @@ import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild } fro
 import { Subject, Subscription } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, of, switchMap } from 'rxjs';
 import {
+  AddTvConnectionRequest,
   CounterConfigResponse,
   CreateCustomerRequest,
   CreateCustomerRequestResult,
   CreditCustomerResponse,
+  EditTvConnectionRequest,
   MarkCompleteRequest,
   MarkFailedRequest,
+  NumberHintResponse,
   OperatorConfig,
   RechargeResponse,
   ServiceType,
@@ -19,6 +22,7 @@ import { newIdempotencyKey } from '../../shared/idempotency-key';
 import { RechargeApiService } from '../services/recharge-api.service';
 import {
   asExistingCustomer,
+  asExistingTvConnection,
   errorSentence,
   firstBadRechargeIndex,
   isRouteFixable
@@ -77,6 +81,28 @@ export class CounterComponent implements OnInit, OnDestroy {
   connectionResults: TvConnectionResponse[] = [];
   connectionSearching = false;
   chosenConnection: TvConnectionResponse | null = null;
+  /** The last-recharge hint for a chosen connection — artboards 3c-1/3c-2's "Last recharge"
+   *  line and the amount's prefill. Reuses `/number-hints`, which is generic over
+   *  `ServiceType` — nothing server-side is TV-specific here. */
+  connectionHint: NumberHintResponse | null = null;
+  connectionHintLoading = false;
+
+  // -- TV inline add (artboard 3b) — replaces the bare fallback when search finds nothing --
+  addBoxNumber = '';
+  addOperatorCode = '';
+  addName = '';
+  addContact = '';
+  addWhatsapp = '';
+  addSaving = false;
+  addError = '';
+
+  // -- TV inline edit (artboards 3c-1/3c-2), on a picked connection's card -----------------
+  editingConnection = false;
+  editName = '';
+  editContact = '';
+  editWhatsapp = '';
+  editSaving = false;
+  editError = '';
 
   // -- the basket ----------------------------------------------------------
   basket: BasketLine[] = [];
@@ -104,6 +130,9 @@ export class CounterComponent implements OnInit, OnDestroy {
   @ViewChild('numberField') numberField?: ElementRef<HTMLInputElement>;
   @ViewChild('amountField') amountField?: ElementRef<HTMLInputElement>;
   @ViewChild('connectionField') connectionField?: ElementRef<HTMLInputElement>;
+  @ViewChild('editNameField') editNameField?: ElementRef<HTMLInputElement>;
+  @ViewChild('editContactField') editContactField?: ElementRef<HTMLInputElement>;
+  @ViewChild('editWhatsappField') editWhatsappField?: ElementRef<HTMLInputElement>;
 
   /**
    * One key per basket, kept across retries and replaced only when the basket changes.
@@ -211,8 +240,18 @@ export class CounterComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown', ['$event'])
   onKeydown(event: KeyboardEvent): void {
-    // Alt belongs to the section bar's Alt+1..5; modified function keys are the browser's.
-    if (event.altKey || event.ctrlKey || event.metaKey) {
+    // Alt belongs to the section bar's Alt+1..6, except Alt+E, which this screen claims
+    // for the picked connection's own Edit button (artboard 3c-1).
+    if (event.altKey) {
+      if (event.key.toLowerCase() === 'e' && this.state === 'entry' && this.serviceType === 'TV'
+          && this.chosenConnection && !this.editingConnection) {
+        event.preventDefault();
+        this.openConnectionEditor();
+      }
+      return;
+    }
+    // Modified function keys are the browser's.
+    if (event.ctrlKey || event.metaKey) {
       return;
     }
 
@@ -229,6 +268,12 @@ export class CounterComponent implements OnInit, OnDestroy {
         case 'F12':
           event.preventDefault();
           this.takePayment();
+          return;
+        case 'Escape':
+          if (this.editingConnection) {
+            event.preventDefault();
+            this.cancelConnectionEdit();
+          }
           return;
         default:
           return;
@@ -338,6 +383,8 @@ export class CounterComponent implements OnInit, OnDestroy {
   onConnectionInput(value: string): void {
     this.connectionQuery = value;
     this.chosenConnection = null;
+    this.connectionHint = null;
+    this.resetAddForm(value);
     // The server refuses a query under 2 characters, so it is not asked.
     if (value.trim().length >= 2) {
       this.connectionProbe.next(value.trim());
@@ -346,15 +393,34 @@ export class CounterComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Artboard 3b's own form, reset to match whatever is currently typed in the search
+   *  box — its own box-number field starts out holding exactly that. */
+  private resetAddForm(query: string): void {
+    this.addBoxNumber = query.trim();
+    this.addOperatorCode = '';
+    this.addName = '';
+    this.addContact = '';
+    this.addWhatsapp = '';
+    this.addError = '';
+    this.addSaving = false;
+    // Same rule as `pickDefaultOperator`: only when there is exactly one choice to make.
+    if (this.operators.length === 1) {
+      this.addOperatorCode = this.operators[0].code;
+    }
+  }
+
   /**
    * A search that came back with nothing.
    *
-   * ⚠ The screen must NOT claim to know why. `/recharge/tv-connections` reads
-   * `rc_dishtv_dtls`, which holds boxes recharged before — 458 of them on the restore and
-   * none at all on a fresh database — and there is no count endpoint, so "nothing matches"
-   * and "nothing is on file" are indistinguishable from here. Saying "no connection
-   * matches that" asserts the first and reads as a broken search when it is the second.
-   * So it says what is true of both and points at the way through.
+   * ⚠ `/recharge/tv-connections` reads `rc_dishtv_dtls`, which holds boxes recharged
+   * before — 458 of them on the restore and none at all on a fresh database — and there
+   * is no count endpoint, so "nothing matches" and "nothing is on file" are
+   * indistinguishable from here. Until artboard 3b existed this screen said so rather than
+   * asserting the first; 3b's own copy ("No connection matches…") now asserts it anyway,
+   * because the answer is the same either way — add the box — so the distinction stopped
+   * mattering to the one action on offer. Followed as the spec over the earlier wording;
+   * reported rather than silently changed (next-session-tv-connections-screens.md's own
+   * rule when a document and an artboard disagree).
    */
   get connectionSearchFoundNothing(): boolean {
     return (
@@ -368,11 +434,14 @@ export class CounterComponent implements OnInit, OnDestroy {
   chooseConnection(connection: TvConnectionResponse): void {
     this.chosenConnection = connection;
     this.connectionResults = [];
-    this.connectionQuery = connection.name;
+    this.connectionQuery = connection.name ?? connection.connectionNumber;
     this.numberText = connection.connectionNumber;
     // The connection knows its own operator, so the chips are not needed here.
     this.operatorCode = connection.operatorCode;
+    this.editingConnection = false;
+    this.editError = '';
     this.resetSurchargeToDefault();
+    this.loadConnectionHint(connection.connectionNumber);
     setTimeout(() => this.amountField?.nativeElement.focus());
   }
 
@@ -380,6 +449,10 @@ export class CounterComponent implements OnInit, OnDestroy {
    * ⚠ A box that is not in `rc_dishtv_dtls` has no path through artboard 3, which enters
    * TV by searching that table's 458 rows. Reported rather than invented: this is the
    * fallback, and it asks for the two things the search would have supplied.
+   *
+   * This is artboard 3b's "Just this once — don't save it" — kept exactly as it already
+   * behaved (§20.10): not a regression to remove, and not a case to make saving
+   * mandatory for.
    */
   enterConnectionByHand(): void {
     this.tvMode = 'manual';
@@ -394,6 +467,162 @@ export class CounterComponent implements OnInit, OnDestroy {
     this.tvMode = 'search';
     this.clearConnection();
     setTimeout(() => this.connectionField?.nativeElement.focus());
+  }
+
+  // -- TV inline add — artboard 3b -----------------------------------------
+
+  chooseAddOperator(code: string): void {
+    this.addOperatorCode = code;
+    this.addError = '';
+  }
+
+  get canSaveConnection(): boolean {
+    return !!this.addBoxNumber.trim() && !!this.addOperatorCode && !this.addSaving;
+  }
+
+  /**
+   * "Save & continue". A 409 here means someone else just added the same box — read
+   * with `asExistingTvConnection` and treated exactly like a found match, never an
+   * error toast, because the row it carries is as good as the one this screen tried
+   * to create.
+   */
+  saveConnectionAndContinue(): void {
+    if (!this.canSaveConnection) {
+      return;
+    }
+    this.addSaving = true;
+    this.addError = '';
+    const request: AddTvConnectionRequest = {
+      dishtvNo: this.addBoxNumber.trim(),
+      operatorCode: this.addOperatorCode,
+      contactNum: this.addContact.trim() || undefined,
+      name: this.addName.trim() || undefined,
+      whatsappNum: this.addWhatsapp.trim() || undefined
+    };
+    this.subscriptions.add(
+      this.api.addTvConnection(request).subscribe({
+        next: (created) => {
+          this.addSaving = false;
+          this.chooseConnection(created);
+        },
+        error: (error) => {
+          this.addSaving = false;
+          const existing = asExistingTvConnection(error);
+          if (existing) {
+            this.chooseConnection(existing);
+            return;
+          }
+          this.addError = errorSentence(error);
+        }
+      })
+    );
+  }
+
+  // -- TV inline edit — artboards 3c-1/3c-2 --------------------------------
+
+  /** The amber nudge line on a picked connection's card — only when one of the two is
+   *  missing, never when both are already on file. */
+  get connectionDetailMissing(): boolean {
+    const connection = this.chosenConnection;
+    return !!connection && (!connection.contactNumber || !connection.whatsappNumber);
+  }
+
+  /**
+   * Opens the editor inline. Never called by anything but a click on `Edit` or
+   * `Add them` — nothing here auto-opens it (§20.11 / "what this session must not do").
+   *
+   * `focusMissing` is `Add them`'s own behaviour: the cursor lands in the first empty
+   * of `contactNumber`/`whatsappNumber`. Plain `Edit` (the button or Alt+E) has no
+   * missing field to chase, so it lands on `Name`.
+   */
+  openConnectionEditor(focusMissing = false): void {
+    const connection = this.chosenConnection;
+    if (!connection) {
+      return;
+    }
+    this.editingConnection = true;
+    this.editName = connection.name ?? '';
+    this.editContact = connection.contactNumber ?? '';
+    this.editWhatsapp = connection.whatsappNumber ?? '';
+    this.editError = '';
+    const target: 'name' | 'contact' | 'whatsapp' = focusMissing
+      ? (!connection.contactNumber ? 'contact' : 'whatsapp')
+      : 'name';
+    setTimeout(() => this.focusEditField(target));
+  }
+
+  /** Esc, or Cancel. Discards and returns to the card unchanged — the server is never
+   *  asked, so there is nothing to undo. */
+  cancelConnectionEdit(): void {
+    this.editingConnection = false;
+    this.editError = '';
+  }
+
+  /**
+   * `PUT /recharge/tv-connections/{dishtvNo}`. Never sends `operatorCode` or `dishtvNo`
+   * — `EditTvConnectionRequest` has no field for either (§20.11), and both are read
+   * straight off the card rather than from anything typed here.
+   */
+  saveConnectionEdit(): void {
+    const connection = this.chosenConnection;
+    if (!connection || this.editSaving) {
+      return;
+    }
+    this.editSaving = true;
+    this.editError = '';
+    const request: EditTvConnectionRequest = {
+      name: this.editName.trim() || null,
+      contactNum: this.editContact.trim() || null,
+      whatsappNum: this.editWhatsapp.trim() || null
+    };
+    this.subscriptions.add(
+      this.api.editTvConnection(connection.connectionNumber, request).subscribe({
+        next: (updated) => {
+          this.editSaving = false;
+          this.editingConnection = false;
+          this.chosenConnection = updated;
+        },
+        error: (error) => {
+          this.editSaving = false;
+          this.editError = errorSentence(error);
+        }
+      })
+    );
+  }
+
+  private focusEditField(field: 'name' | 'contact' | 'whatsapp'): void {
+    switch (field) {
+      case 'name':
+        this.editNameField?.nativeElement.focus();
+        return;
+      case 'contact':
+        this.editContactField?.nativeElement.focus();
+        return;
+      case 'whatsapp':
+        this.editWhatsappField?.nativeElement.focus();
+    }
+  }
+
+  /**
+   * The card's "Last recharge" line and the amount's prefill (artboards 3c-1/3c-2).
+   *
+   * `/number-hints/{serviceType}/{number}` is generic over `ServiceType` — the counter
+   * already calls it for MOBILE on every keystroke (§14.10 measured 93.6% of TV
+   * recharges going to a number seen before too), so this reuses it rather than adding
+   * a second endpoint.
+   */
+  private loadConnectionHint(connectionNumber: string): void {
+    this.connectionHint = null;
+    this.connectionHintLoading = true;
+    this.subscriptions.add(
+      this.api.numberHint('TV', connectionNumber).pipe(catchError(() => of(null))).subscribe((hint) => {
+        this.connectionHintLoading = false;
+        this.connectionHint = hint;
+        if (hint?.known && hint.lastAmount != null && !this.amountText) {
+          this.amountText = String(hint.lastAmount);
+        }
+      })
+    );
   }
 
   // -- adding to the basket ------------------------------------------------
@@ -441,7 +670,7 @@ export class CounterComponent implements OnInit, OnDestroy {
       operatorName: operator.name,
       amount,
       surcharge: this.surchargeToSend(),
-      connectionName: this.chosenConnection?.name,
+      connectionName: this.chosenConnection?.name ?? undefined,
       defaultRouteName: this.routeNameOf(operator.defaultRouteCode)
     });
 
@@ -929,6 +1158,12 @@ export class CounterComponent implements OnInit, OnDestroy {
     return this.config?.routes.find((route) => route.code === code)?.name ?? code;
   }
 
+  /** An operator's human name, same rule — a picked connection's card shows "Dish TV",
+   *  never the lookup code "DISHTV" (artboard `TvPicked.dc.html`). */
+  operatorNameOf(code: string): string {
+    return this.config?.operators.find((operator) => operator.code === code)?.name ?? code;
+  }
+
 
   private applyHint(
     operatorCode: string | null,
@@ -960,6 +1195,11 @@ export class CounterComponent implements OnInit, OnDestroy {
     this.connectionResults = [];
     this.connectionQuery = '';
     this.connectionSearching = false;
+    this.connectionHint = null;
+    this.connectionHintLoading = false;
+    this.editingConnection = false;
+    this.editError = '';
+    this.resetAddForm('');
   }
 
   /** Stable identity for the basket strip, so removing a line does not re-create the rest. */

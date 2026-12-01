@@ -91,6 +91,7 @@ export type ErrorCode =
   | 'CUSTOMER_NOT_FOUND'
   | 'UNKNOWN_OPERATOR'
   | 'UNKNOWN_ROUTE'
+  | 'TV_CONNECTION_NOT_FOUND'
   // 409
   | 'ILLEGAL_STATUS_TRANSITION'
   | 'FAILURE_ALREADY_RESOLVED'
@@ -272,12 +273,60 @@ export interface NumberHintResponse {
   dishtvNo: string | null;
 }
 
-/** `response/TvConnectionResponse.java` — a row of `rc_dishtv_dtls` (458 of them). */
+/**
+ * `response/TvConnectionResponse.java` — a row of `rc_dishtv_dtls` (458 of them), extended
+ * by `next-session-tv-connections-screens.md` §2 for add/edit/retire.
+ *
+ * ⚠ NO `customerId` FIELD AT ALL. `design-domain.md` §4.6 assigns the `CUST_ID` column and
+ * its FK to V18/cutover work, and even backfilled it matches only 89 of 458 rows — so no
+ * endpoint here reads or writes it. The standalone Connections screen's "Linked customer"
+ * column (`ConnectionsManage.dc.html`) renders "—" for every row because of this, not
+ * because of a client bug.
+ */
 export interface TvConnectionResponse {
   connectionNumber: string;
   operatorCode: string;
-  name: string;
-  contactNumber: string;
+  name: string | null;
+  contactNumber: string | null;
+  /** V36. Storage only — no screen built here sends a WhatsApp message. */
+  whatsappNumber: string | null;
+  active: boolean;
+  /** Null for an active connection. */
+  retiredOn: string | null;
+  retiredReason: string | null;
+}
+
+/**
+ * `request/AddTvConnectionRequest.java` — artboard 3b.
+ *
+ * ⚠ NO FORMAT VALIDATION beyond length: box number length varies by operator with no
+ * universal rule, and `contactNum`/`name`/`whatsappNum` are free text for the same reason
+ * (§20.6, §20.9).
+ */
+export interface AddTvConnectionRequest {
+  dishtvNo: string;
+  operatorCode: string;
+  contactNum?: string;
+  name?: string;
+  whatsappNum?: string;
+}
+
+/**
+ * `request/EditTvConnectionRequest.java` — artboard 3c-2. No `dishtvNo`/`operatorCode`
+ * field at all — both identify the connection and are immutable once it exists (§20.11).
+ *
+ * ⚠ A FULL REPLACEMENT, not a patch: the editor always resubmits its current three values,
+ * and a blank/`null` value CLEARS the column rather than leaving it alone.
+ */
+export interface EditTvConnectionRequest {
+  contactNum: string | null;
+  name: string | null;
+  whatsappNum: string | null;
+}
+
+/** `request/RetireTvConnectionRequest.java` — artboard 3d. Free text, no enum (§20.13). */
+export interface RetireTvConnectionRequest {
+  reason?: string;
 }
 
 /** `response/PageResponse.java`. */

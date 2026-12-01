@@ -47,11 +47,11 @@ describe('RechargeShellComponent', () => {
     expect(currentTabLabel()).toBe('Counter');
   });
 
-  it('draws the five tabs the artboards draw, and no Failures tab', async () => {
+  it('draws the six tabs the artboards draw, and no Failures tab', async () => {
     await harness.navigateByUrl('/recharge/counter');
 
     const labels = tabs().map((tab) => tab.querySelector('.tab-label')?.textContent?.trim());
-    expect(labels).toEqual(['Counter', 'Worklist', 'History', 'Float top-up', 'Rates']);
+    expect(labels).toEqual(['Counter', 'Worklist', 'History', 'Float top-up', 'Rates', 'Connections']);
   });
 
   it('hints and declares a shortcut on every tab, matching its position', async () => {
@@ -73,10 +73,20 @@ describe('RechargeShellComponent', () => {
     expect(currentTabLabel()).toBe('Float top-up');
   });
 
-  it('leaves Alt+6 alone, because there is no sixth tab', async () => {
+  it('navigates to Connections on Alt+6, its own screen reached independently of the counter', async () => {
     await harness.navigateByUrl('/recharge/counter');
 
     document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit6', altKey: true }));
+    await harness.fixture.whenStable();
+
+    expect(router.url).toBe('/recharge/connections');
+    expect(currentTabLabel()).toBe('Connections');
+  });
+
+  it('leaves Alt+7 alone, because there is no seventh tab', async () => {
+    await harness.navigateByUrl('/recharge/counter');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit7', altKey: true }));
     await harness.fixture.whenStable();
 
     expect(router.url).toBe('/recharge/counter');

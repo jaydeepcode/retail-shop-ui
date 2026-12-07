@@ -185,6 +185,14 @@ select {
   font-weight: 600;
 }
 
+// A native date input's own mm/dd/yyyy segments and picker icon don't stretch with the
+// box — full field width just strands the icon far from the text with dead space between,
+// so this one opts out of `.field`'s default stretch and sizes to its content instead.
+input[type='date'] {
+  align-self: flex-start;
+  width: auto;
+}
+
 .field-hint {
   margin: 0;
   font-size: 11px;

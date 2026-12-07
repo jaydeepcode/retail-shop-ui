@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { errorSentence } from '../../recharge/services/recharge-error';
 import { newIdempotencyKey } from '../../shared/idempotency-key';
-import { AccountResponse, VoucherResponse } from '../model/accounts.models';
+import { AccountResponse, PurchaseRequest, VoucherResponse } from '../model/accounts.models';
 import { AccountsApiService, asReplayedVoucher } from '../services/accounts-api.service';
 
 /** The two tills that share the recharge drawer — see `contraAccounts` and `paidFromAccounts`. */
@@ -47,6 +47,17 @@ export const CASH_SAFE = 'CASH_SAFE';
  * `AFFECTS_PL = FALSE` on `CONTRA` is what makes it FRD §8.2's "pure asset relocation", so
  * the recorded panel states "reaching profit or loss: ₹0.00" explicitly rather than
  * leaving it implied.
+ *
+ * ## A bonus wallet asks for `costPaid` too, and the GL leg is `costPaid`, never `amount`
+ *
+ * `FLOAT_ARTL`/`FLOAT_VI`/`FLOAT_RJIO` credit more face than cash paid (`FLOAT_PATTERN =
+ * 'BONUS_TOPUP'`, read off the account, never the three codes). `amount` stays the face
+ * value credited to the wallet; `topupCostPaidInput` is the cash that actually left the
+ * paying account, asked only for a bonus wallet, and refused server-side if it exceeds
+ * `amount`. Both the "out of" total and the posted GL leg use the cost figure
+ * (`topupCostBasis`), not the face one — `ManualVoucherService.postPurchase` debits the
+ * wallet by `costPaid`, since the GL carries cost basis and face value lives only in the
+ * float subledger (`design-ledger.md` §3.1).
  *
  * ## The ₹5 fee is its own leg, read from `GET /config`, and zero on a cash top-up
  *
@@ -103,6 +114,8 @@ export class TransfersComponent implements OnInit, OnDestroy {
 
   topupFloatAccount = '';
   topupAmountInput = '';
+  /** Cash actually paid, distinct from the face credited — only asked for a bonus wallet. */
+  topupCostPaidInput = '';
   topupDateInput = todayIso();
   topupPaidFrom = '';
 
@@ -193,6 +206,19 @@ export class TransfersComponent implements OnInit, OnDestroy {
 
   get floatAccounts(): AccountResponse[] {
     return this.accounts.filter((a) => !!a.floatPattern);
+  }
+
+  get topupWallet(): AccountResponse | undefined {
+    return this.accounts.find((a) => a.accountCode === this.topupFloatAccount);
+  }
+
+  /**
+   * `FLOAT_PATTERN = 'BONUS_TOPUP'` — read off the selected account, never the three codes
+   * (Airtel/Vi/Jio today, but the pattern is what decides, not the list of who currently
+   * has it).
+   */
+  get topupIsBonusWallet(): boolean {
+    return this.topupWallet?.floatPattern === 'BONUS_TOPUP';
   }
 
   get paidFromAccounts(): AccountResponse[] {
@@ -322,6 +348,34 @@ export class TransfersComponent implements OnInit, OnDestroy {
     return this.topupAmountInput.trim() !== '' && this.topupAmount === null;
   }
 
+  get topupCostPaid(): number | null {
+    return parseRupees(this.topupCostPaidInput);
+  }
+
+  get topupCostPaidIsUnreadable(): boolean {
+    return this.topupCostPaidInput.trim() !== '' && this.topupCostPaid === null;
+  }
+
+  /** The bonus adds face for the same cash — cost paid can never exceed it (`PurchaseRequest`). */
+  get topupCostPaidExceedsAmount(): boolean {
+    return (
+      this.topupCostPaid !== null && this.topupAmount !== null && this.topupCostPaid > this.topupAmount
+    );
+  }
+
+  /** What leaves the paying account, cost basis only — face value never does (§3.1). */
+  get topupCostBasis(): number | null {
+    return this.topupIsBonusWallet ? this.topupCostPaid : this.topupAmount;
+  }
+
+  /** Face credited less cash paid — the bonus this top-up captures. Informational only. */
+  get topupBonus(): number | null {
+    if (!this.topupIsBonusWallet || this.topupAmount === null || this.topupCostPaid === null) {
+      return null;
+    }
+    return (paise(this.topupAmount) - paise(this.topupCostPaid)) / 100;
+  }
+
   /** Paying from the safe is what makes this a cash top-up (E7, §1.3). */
   get topupIsCash(): boolean {
     return this.topupPaidFrom === CASH_SAFE;
@@ -336,13 +390,17 @@ export class TransfersComponent implements OnInit, OnDestroy {
     return this.topupIsCash ? 0 : this.floatImpsFee;
   }
 
+  /**
+   * ⚠ Cost basis plus fee, never face plus fee — the account paying for this parts with
+   * `costPaid`, not `amount`; the two only coincide when there is no bonus (§3.1).
+   */
   get topupTotalOut(): number | null {
-    const amount = this.topupAmount;
+    const cost = this.topupCostBasis;
     const fee = this.topupFee;
-    if (amount === null || fee === null) {
+    if (cost === null || fee === null) {
       return null;
     }
-    return (paise(amount) + paise(fee)) / 100;
+    return (paise(cost) + paise(fee)) / 100;
   }
 
   get topupDateInFuture(): boolean {
@@ -359,6 +417,12 @@ export class TransfersComponent implements OnInit, OnDestroy {
     this.onTopupFieldChanged();
   }
 
+  /** Changing the wallet may swap whether `costPaid` applies at all — clear any stale figure. */
+  onTopupFloatChanged(): void {
+    this.topupCostPaidInput = '';
+    this.onTopupFieldChanged();
+  }
+
   get canSubmitTopup(): boolean {
     return (
       !this.topupSubmitting
@@ -369,6 +433,8 @@ export class TransfersComponent implements OnInit, OnDestroy {
       && !!this.topupDateInput
       && !this.topupDateInFuture
       && this.topupFee !== null
+      && (!this.topupIsBonusWallet
+        || (this.topupCostPaid !== null && this.topupCostPaid > 0 && !this.topupCostPaidExceedsAmount))
     );
   }
 
@@ -381,16 +447,22 @@ export class TransfersComponent implements OnInit, OnDestroy {
 
     this.topupSubmitting = true;
     this.topupError = '';
+    const request: PurchaseRequest = {
+      voucherDate: this.topupDateInput,
+      floatAccountCode: this.topupFloatAccount,
+      amount,
+      sourceAccountCode: this.topupPaidFrom,
+      transferFee: fee
+    };
+    // Only a bonus wallet's cash differs from its face — omit the field entirely rather
+    // than sending it as `undefined`, same as `transferFee`'s own omit-means-default rule.
+    if (this.topupIsBonusWallet && this.topupCostPaid !== null) {
+      request.costPaid = this.topupCostPaid;
+    }
     this.subscriptions.add(
       this.api
         .postPurchase(
-          {
-            voucherDate: this.topupDateInput,
-            floatAccountCode: this.topupFloatAccount,
-            amount,
-            sourceAccountCode: this.topupPaidFrom,
-            transferFee: fee
-          },
+          request,
           this.topupIdempotencyKey
         )
         .subscribe({
@@ -412,6 +484,7 @@ export class TransfersComponent implements OnInit, OnDestroy {
     this.topupSubmitting = false;
     this.topupResult = response;
     this.topupAmountInput = '';
+    this.topupCostPaidInput = '';
     this.topupIdempotencyKey = newIdempotencyKey();
   }
 

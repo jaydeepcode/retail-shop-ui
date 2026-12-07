@@ -47,7 +47,7 @@ function accountsResponse(): AccountResponse[] {
       displayName: 'Airtel Float',
       reportGroup: 'FLOAT',
       allowManual: false,
-      floatPattern: 'TXN_RATE',
+      floatPattern: 'BONUS_TOPUP',
       sortOrder: 900
     }),
     account({
@@ -340,6 +340,68 @@ describe('TransfersComponent', () => {
     const second = http.expectOne(`${base}/vouchers/purchases`);
     expect(second.request.headers.get('Idempotency-Key')).not.toBe(firstKey);
     second.flush(voucher({ voucherId: 9203, voucherType: 'PURCHASE' }), { status: 201, statusText: 'Created' });
+  });
+
+  // -- The top-up, a BONUS_TOPUP wallet ---------------------------------------
+
+  it('does not ask for costPaid on a TXN_RATE wallet', () => {
+    open();
+    transfers.topupFloatAccount = 'FLOAT_A1TOPUP';
+    expect(transfers.topupIsBonusWallet).toBe(false);
+  });
+
+  it('refuses to submit a BONUS_TOPUP wallet without costPaid', () => {
+    open();
+    transfers.topupFloatAccount = 'FLOAT_ARTL';
+    transfers.topupAmountInput = '2,060';
+    transfers.chooseTopupPaidFrom('CASH_SAFE');
+    expect(transfers.topupIsBonusWallet).toBe(true);
+    expect(transfers.canSubmitTopup).toBe(false);
+  });
+
+  it('refuses, client-side, a costPaid exceeding the face credited', () => {
+    open();
+    transfers.topupFloatAccount = 'FLOAT_ARTL';
+    transfers.topupAmountInput = '2,060';
+    transfers.topupCostPaidInput = '2,100';
+    transfers.chooseTopupPaidFrom('CASH_SAFE');
+    expect(transfers.topupCostPaidExceedsAmount).toBe(true);
+    expect(transfers.canSubmitTopup).toBe(false);
+  });
+
+  it('clears a stale costPaid when the wallet changes away from a bonus one', () => {
+    open();
+    transfers.topupFloatAccount = 'FLOAT_ARTL';
+    transfers.topupCostPaidInput = '2,000';
+    transfers.onTopupFloatChanged();
+    expect(transfers.topupCostPaidInput).toBe('');
+  });
+
+  it('sends costPaid for a bonus wallet and posts the cost, not the face, as the total out', () => {
+    open();
+    transfers.topupFloatAccount = 'FLOAT_ARTL';
+    transfers.topupAmountInput = '2,060';
+    transfers.topupCostPaidInput = '2,000';
+    transfers.topupDateInput = '2026-12-07';
+    transfers.chooseTopupPaidFrom('CASH_SAFE');
+
+    expect(transfers.topupBonus).toBe(60);
+    expect(transfers.topupTotalOut).toBe(2000);
+
+    transfers.submitTopup();
+    const request = http.expectOne(`${base}/vouchers/purchases`);
+    expect(request.request.body).toEqual({
+      voucherDate: '2026-12-07',
+      floatAccountCode: 'FLOAT_ARTL',
+      amount: 2060,
+      sourceAccountCode: 'CASH_SAFE',
+      transferFee: 0,
+      costPaid: 2000
+    });
+    request.flush(
+      voucher({ voucherId: 9301, voucherType: 'PURCHASE' }),
+      { status: 201, statusText: 'Created' }
+    );
   });
 });
 

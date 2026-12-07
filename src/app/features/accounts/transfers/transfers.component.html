@@ -170,7 +170,7 @@
         <section class="card">
           <div class="field">
             <label for="topup-float">Float wallet</label>
-            <select id="topup-float" [(ngModel)]="topupFloatAccount" (ngModelChange)="onTopupFieldChanged()">
+            <select id="topup-float" [(ngModel)]="topupFloatAccount" (ngModelChange)="onTopupFloatChanged()">
               <option *ngFor="let a of floatAccounts; trackBy: trackByCode" [value]="a.accountCode">
                 {{ a.displayName }}
               </option>
@@ -178,18 +178,40 @@
           </div>
 
           <div class="field">
-            <label for="topup-amount">Amount sent</label>
+            <label for="topup-amount">{{ topupIsBonusWallet ? 'Face credited to the wallet' : 'Amount sent' }}</label>
             <div class="amount-field">
               <span class="mono amount-rupee" aria-hidden="true">₹</span>
               <input id="topup-amount" type="text" inputmode="decimal" class="mono amount-input"
                      autocomplete="off" [(ngModel)]="topupAmountInput" (ngModelChange)="onTopupFieldChanged()">
             </div>
-            <p class="field-hint" *ngIf="!topupAmountIsUnreadable">
-              You pay ₹X and the wallet gains exactly ₹X. None of the four gives a bonus, so
-              there is only ever one figure to type.
+            <p class="field-hint" *ngIf="!topupAmountIsUnreadable && !topupIsBonusWallet">
+              You pay ₹X and the wallet gains exactly ₹X — this wallet carries no bonus.
+            </p>
+            <p class="field-hint" *ngIf="!topupAmountIsUnreadable && topupIsBonusWallet">
+              What the portal says the wallet gained, including the bonus — read it off the
+              portal rather than typing what you paid.
             </p>
             <p class="field-hint field-hint-bad" *ngIf="topupAmountIsUnreadable" role="alert">
               Type a figure in rupees — digits, with at most two decimals.
+            </p>
+          </div>
+
+          <div class="field" *ngIf="topupIsBonusWallet">
+            <label for="topup-cost-paid">Cash actually paid</label>
+            <div class="amount-field">
+              <span class="mono amount-rupee" aria-hidden="true">₹</span>
+              <input id="topup-cost-paid" type="text" inputmode="decimal" class="mono amount-input"
+                     autocomplete="off" [(ngModel)]="topupCostPaidInput" (ngModelChange)="onTopupFieldChanged()">
+            </div>
+            <p class="field-hint" *ngIf="!topupCostPaidIsUnreadable && !topupCostPaidExceedsAmount">
+              What left the paying account — the difference from the face credited above is
+              the bonus this top-up captures.
+            </p>
+            <p class="field-hint field-hint-bad" *ngIf="topupCostPaidIsUnreadable" role="alert">
+              Type a figure in rupees — digits, with at most two decimals.
+            </p>
+            <p class="field-hint field-hint-bad" *ngIf="!topupCostPaidIsUnreadable && topupCostPaidExceedsAmount" role="alert">
+              Cash paid cannot exceed the face credited — the bonus adds face for the same cash, never the reverse.
             </p>
           </div>
 
@@ -225,9 +247,21 @@
 
           <div class="goes">
             <div class="goes-row" *ngIf="topupFloatAccount">
-              <span>{{ accountName(topupFloatAccount) }}</span>
-              <span class="mono">+₹{{ (topupAmount ?? 0) | number: '1.2-2' }}</span>
+              <span>{{ accountName(topupFloatAccount) }} (books, cost basis)</span>
+              <span class="mono" *ngIf="topupCostBasis !== null">+₹{{ topupCostBasis | number: '1.2-2' }}</span>
+              <span class="mono" *ngIf="topupCostBasis === null">—</span>
             </div>
+            <ng-container *ngIf="topupIsBonusWallet">
+              <div class="goes-row">
+                <span>Face credited (portal, not the GL)</span>
+                <span class="mono">+₹{{ (topupAmount ?? 0) | number: '1.2-2' }}</span>
+              </div>
+              <div class="goes-row">
+                <span>Bonus captured</span>
+                <span class="mono" *ngIf="topupBonus !== null">+₹{{ topupBonus | number: '1.2-2' }}</span>
+                <span class="mono" *ngIf="topupBonus === null">—</span>
+              </div>
+            </ng-container>
             <div class="goes-row">
               <span>Bank transfer fee</span>
               <span class="mono" *ngIf="topupFee !== null">+₹{{ topupFee | number: '1.2-2' }}</span>
@@ -238,6 +272,11 @@
               <span class="mono" *ngIf="topupTotalOut !== null">&minus;₹{{ topupTotalOut | number: '1.2-2' }}</span>
               <span class="mono" *ngIf="topupTotalOut === null">—</span>
             </div>
+            <p class="goes-hint" *ngIf="topupIsBonusWallet">
+              The books carry cost basis, never face value — this wallet's ledger balance
+              moves by the cash paid, not the face credited. The face value is tracked
+              separately and is what the portal-reconciliation screen checks.
+            </p>
             <p class="goes-hint" *ngIf="topupIsCash">
               No IMPS fee arises paying from the safe, so the fee leg is left off entirely
               rather than posted at ₹0.00.

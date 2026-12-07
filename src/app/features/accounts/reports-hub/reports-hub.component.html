@@ -1,0 +1,71 @@
+<!--
+  Layout from the illustrative sketch canvas's Main.dc.html (DNhhSvD4d4jDEpqD3jutsy) — a
+  5-card grid, four of them real entry points and the fifth a non-link preview of the
+  account ledger, which is only ever reached by drilling into a balance-sheet row.
+-->
+<div class="hub">
+  <h1 class="hub-title">Accounts &amp; Reports</h1>
+
+  <div class="cards">
+    <a routerLink="balance-sheet" class="card card-entry card-featured">
+      <div class="card-icon icon-blue" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="10" width="36" height="28" rx="2"/><path
+          d="M6 20h36"/><path d="M16 20v18"/><path d="M32 20v18"/></svg>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Balance sheet</div>
+        <div class="card-sub">Every account&rsquo;s current balance &mdash; #14</div>
+      </div>
+      <div class="card-foot">click a line &darr;</div>
+    </a>
+
+    <a routerLink="profit-loss" class="card card-entry">
+      <div class="card-icon icon-amber" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round"><path d="M6 36l10-12 8 6 12-16"/><path
+          d="M28 14h8v8"/></svg>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Profit &amp; loss</div>
+        <div class="card-sub">Per-business and combined &mdash; #13</div>
+      </div>
+    </a>
+
+    <a routerLink="customer-statement" class="card card-entry">
+      <div class="card-icon icon-green" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="15" r="7"/><path
+          d="M10 40c0-8 6-13 14-13s14 5 14 13"/></svg>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Customer statement</div>
+        <div class="card-sub">One person, all three businesses &mdash; #16</div>
+      </div>
+    </a>
+
+    <a routerLink="drift" class="card card-entry">
+      <div class="card-icon icon-purple" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round"><path
+          d="M24 6l16 8v10c0 10-7 16-16 18C15 40 8 34 8 24V14z"/><path d="M18 24l5 5 9-11"/></svg>
+      </div>
+      <div class="card-body">
+        <div class="card-title">Drift report</div>
+        <div class="card-sub">The ledger&rsquo;s self-check queries &mdash; #17</div>
+      </div>
+    </a>
+
+    <div class="card card-drillin" aria-hidden="true">
+      <div class="card-icon icon-muted" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="32" height="32" rx="2"
+          stroke-dasharray="4 4"/><path d="M18 24h12"/><path d="M24 18v12"/></svg>
+      </div>
+      <div class="card-body">
+        <div class="card-title card-title-muted">Account ledger &mdash; #15</div>
+        <div class="card-sub">Opened from a balance-sheet line, never its own card</div>
+      </div>
+    </div>
+  </div>
+</div>

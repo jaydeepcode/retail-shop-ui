@@ -161,6 +161,9 @@ export function errorSentence(error: unknown): string {
     case 'CUSTOMER_NOT_FOUND':
       return 'That customer no longer exists. Search for them again.';
 
+    case 'ACCOUNT_NOT_FOUND':
+      return 'That account is not on the chart of accounts. Go back to the balance sheet and open it again.';
+
     case 'FAILURE_ALREADY_RESOLVED':
       return 'Someone has already sorted this failure out. Refresh and look again.';
 

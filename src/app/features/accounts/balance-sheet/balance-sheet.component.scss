@@ -1,0 +1,298 @@
+@use '../../shared/tokens' as t;
+
+$amber-bg:     #FFF3DF;
+$amber-border: #E3A857;
+$amber-ink:    #6E3C00;
+
+$ok-bg:     #F2F7F4;
+$ok-border: #CBE2D5;
+$ok-ink:    t.$badge-ok;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-family: t.$sans;
+  color: t.$ink;
+}
+
+.mono { font-family: t.$mono; font-variant-numeric: tabular-nums; }
+
+.back-link {
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 600;
+  color: t.$primary;
+  text-decoration: none;
+
+  &:hover { color: t.$primary-dark; }
+}
+
+.loading,
+.fault {
+  margin: 0;
+  font-size: 13px;
+  color: t.$ink-muted;
+}
+
+.fault {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 4px;
+  background: $amber-bg;
+  border: 1px solid $amber-border;
+  color: $amber-ink;
+}
+
+.btn {
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: 4px;
+  border: 1px solid t.$border;
+  background: t.$surface;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: t.$ink;
+  cursor: pointer;
+}
+
+.link-btn {
+  all: unset;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: t.$primary;
+
+  &:hover { color: t.$primary-dark; }
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 900px;
+}
+
+.head-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+// The field pattern itself — label above, input below — matches `transfers.component.scss`
+// exactly, which is built against the real v10 artboards; the illustrative sketch's own
+// "label · value · ▾" pill is ad-hoc styling the session brief says not to copy.
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: t.$ink-muted;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+input[type='date'] {
+  height: 46px;
+  box-sizing: border-box;
+  padding: 0 13px;
+  border: 1px solid t.$border;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 14px;
+  background: t.$surface;
+  color: t.$ink;
+}
+
+.kpis {
+  display: flex;
+  gap: 16px;
+}
+
+.kpi {
+  flex: 1;
+  background: t.$surface;
+  border: 1px solid t.$border;
+  border-radius: 8px;
+  padding: 16px 20px;
+  border-left: 4px solid t.$primary;
+}
+
+.kpi-amber { border-left-color: #7A4E07; }
+.kpi-purple { border-left-color: #54327E; }
+
+.kpi-label { font-size: 12px; color: t.$ink-muted; }
+.kpi-amount { font-size: 26px; font-weight: 600; margin-top: 4px; }
+
+.card {
+  background: t.$surface;
+  border: 1px solid t.$border;
+  border-radius: 8px;
+  padding: 16px 20px;
+}
+
+.card-heading {
+  font-size: 12px;
+  font-weight: 600;
+  color: t.$ink-muted;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 12px;
+}
+
+.composition-bar {
+  display: flex;
+  height: 22px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: t.$ground;
+  gap: 2px;
+}
+
+.composition-segment.seg-0 { background: t.$primary; }
+.composition-segment.seg-1 { background: #1F5134; }
+.composition-segment.seg-2 { background: #54327E; }
+
+.composition-legend {
+  display: flex;
+  gap: 24px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  display: inline-block;
+
+  &.seg-0 { background: t.$primary; }
+  &.seg-1 { background: #1F5134; }
+  &.seg-2 { background: #54327E; }
+}
+
+.legend-figure { color: t.$ink-muted; }
+
+.toggle-all-row {
+  display: flex;
+  justify-content: flex-end;
+  padding-bottom: 8px;
+}
+
+.group-btn {
+  all: unset;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 14px 0 6px;
+  cursor: pointer;
+  color: t.$ink-muted;
+
+  &:focus-visible {
+    outline: 2px solid t.$primary;
+    outline-offset: 2px;
+  }
+}
+
+.group-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.group-count {
+  font-weight: 400;
+  color: t.$ink-faint;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 7px 0;
+  color: t.$ink;
+  text-decoration: none;
+
+  &:hover { color: t.$primary; }
+}
+
+.code {
+  color: t.$ink-faint;
+  font-size: 11px;
+}
+
+.subtotal,
+.grand-total {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-top: 1px solid t.$border-light;
+  margin-top: 2px;
+  font-weight: 600;
+}
+
+.grand-total {
+  border-top: 2px solid t.$primary;
+  margin-top: 10px;
+  font-size: 15px;
+  color: t.$primary-dark;
+}
+
+.amt { font-size: 14px; }
+
+.balance-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 10px 14px;
+  background: $ok-bg;
+  border: 1px solid $ok-border;
+  border-radius: 6px;
+  color: $ok-ink;
+  font-size: 13px;
+  font-weight: 600;
+
+  &.is-off {
+    background: $amber-bg;
+    border-color: $amber-border;
+    color: $amber-ink;
+  }
+}
+
+.hint {
+  font-size: 12px;
+  color: t.$ink-muted;
+}

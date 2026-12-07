@@ -1,0 +1,96 @@
+@use '../../shared/tokens' as t;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  font-family: t.$sans;
+  color: t.$ink;
+}
+
+.hub-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 18px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid t.$border;
+  border-radius: 8px;
+  background: t.$surface;
+  overflow: hidden;
+  text-decoration: none;
+  color: inherit;
+}
+
+.card-entry {
+  cursor: pointer;
+  transition: border-color 0.12s, box-shadow 0.12s;
+
+  &:hover,
+  &:focus-visible {
+    border-color: t.$primary;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  }
+}
+
+.card-featured {
+  border-width: 2px;
+  border-color: t.$primary;
+}
+
+.card-drillin {
+  border-style: dashed;
+  background: t.$surface-sunk;
+}
+
+.card-icon {
+  height: 84px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-blue { background: t.$primary-tint; color: t.$primary-dark; }
+.icon-amber { background: #F6E6CC; color: #7A4E07; }
+.icon-green { background: #DCE8DF; color: #1F5134; }
+.icon-purple { background: #E8DFF3; color: #54327E; }
+.icon-muted { background: t.$border-light; color: t.$ink-faint; }
+
+.card-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.card-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.card-title-muted {
+  color: t.$ink-muted;
+}
+
+.card-sub {
+  font-size: 12px;
+  color: t.$ink-muted;
+}
+
+.card-foot {
+  padding: 0 16px 12px;
+  font-size: 11px;
+  font-family: t.$mono;
+  color: t.$primary;
+}

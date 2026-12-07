@@ -1,0 +1,89 @@
+<a routerLink="/accounts/reports" class="back-link">&larr; Reports</a>
+
+<div class="statement">
+  <div class="head-row">
+    <h1 class="title">Customer statement</h1>
+
+    <div class="picker">
+      <ng-container *ngIf="!selected">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"
+             aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>
+        <input type="text" placeholder="Search name or phone&hellip;" [ngModel]="query"
+               (ngModelChange)="onQuery($event)" autocomplete="off">
+      </ng-container>
+      <ng-container *ngIf="selected">
+        <span class="selected-name">{{ selected.name }}</span>
+        <button type="button" class="link-btn" (click)="clearSelection()">Change</button>
+      </ng-container>
+    </div>
+  </div>
+
+  <div class="results" *ngIf="!selected && (results.length || searching)">
+    <p *ngIf="searching" class="loading">Searching&hellip;</p>
+    <button type="button" class="result-row" *ngFor="let c of results; trackBy: trackByCustomer" (click)="select(c)">
+      <span>{{ c.name }}</span>
+      <span class="result-phone mono">{{ c.contactNumber }}</span>
+    </button>
+    <p *ngIf="!searching && !results.length" class="empty">No one matches that search.</p>
+  </div>
+
+  <p *ngIf="!selected && !results.length && !searching" class="hint">
+    Search for a customer to see their position across Water, Recharge and Ticket Booking.
+  </p>
+
+  <p *ngIf="selected && statementLoading" class="loading">Reading the statement&hellip;</p>
+
+  <p *ngIf="selected && statementError" class="fault" role="alert">
+    {{ statementError }}
+    <button type="button" class="btn btn-small" (click)="select(selected)">Try again</button>
+  </p>
+
+  <div *ngIf="selected && statement && !statementLoading" class="results-body">
+
+    <div class="top-row">
+      <div class="card card-net">
+        <div class="card-heading">Net position &mdash; all three businesses</div>
+        <div class="net-row">
+          <div class="net-amount mono">₹{{ (statement.netPosition < 0 ? -statement.netPosition : statement.netPosition) | number: '1.2-2' }}</div>
+          <span class="chip" [class.chip-owe]="statement.netPosition > 0" [class.chip-advance]="statement.netPosition < 0">{{ positionWord }}</span>
+        </div>
+        <div class="net-note">One number, settled oldest-first on any payment &mdash; never split by business on this screen.</div>
+      </div>
+
+      <div class="card card-breakdown" *ngIf="businessBreakdown.length">
+        <div class="card-heading">Where this comes from</div>
+        <div class="composition-bar">
+          <div class="composition-segment" *ngFor="let seg of businessBreakdown; let i = index"
+               [style.width.%]="seg.share" [class]="'seg-' + i"></div>
+        </div>
+        <div class="composition-legend">
+          <span class="legend-item" *ngFor="let seg of businessBreakdown; let i = index">
+            <span class="legend-dot" [class]="'seg-' + i"></span>
+            {{ seg.label }} <span class="legend-figure">₹{{ seg.amount | number: '1.2-2' }} &middot; {{ seg.share | number: '1.0-0' }}%</span>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card card-table">
+      <div class="card-heading">Transactions &mdash; every business, one list</div>
+      <div class="txn-row txn-head">
+        <span>Date</span><span>Business</span><span>Narration</span><span class="num">Amount</span><span class="num">Balance</span>
+      </div>
+
+      <div class="txn-row" *ngFor="let line of lines; trackBy: trackByLine">
+        <span class="mono">{{ line.voucherDate }}</span>
+        <span><span class="chip chip-business">{{ line.business }}</span></span>
+        <span>{{ line.lineNarration || '—' }}</span>
+        <span class="mono num" [class.is-credit]="line.crAmount > 0">
+          {{ line.drAmount > 0 ? '+' : '&minus;' }}₹{{ (line.drAmount > 0 ? line.drAmount : line.crAmount) | number: '1.2-2' }}
+        </span>
+        <span class="mono num balance-cell">₹{{ (line.runningBalance < 0 ? -line.runningBalance : line.runningBalance) | number: '1.2-2' }}{{ line.runningBalance < 0 ? ' adv' : '' }}</span>
+      </div>
+
+      <p *ngIf="!lines.length" class="empty">No activity on file for this customer.</p>
+
+      <p class="table-hint" *ngIf="lines.length">Oldest first, matching how a payment clears the tab.</p>
+    </div>
+  </div>
+</div>

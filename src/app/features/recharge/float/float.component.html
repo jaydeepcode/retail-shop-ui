@@ -1,0 +1,267 @@
+<!--
+  Artboard 12, whole — the four floats, a top-up (endpoint 19) and a once-a-day portal
+  check (endpoint 4). Replaces `/accounts/transfers`' top-up panel entirely.
+-->
+
+<p *ngIf="loadError" class="fault" role="alert">
+  {{ loadError }}
+  <button type="button" class="btn btn-small" (click)="load()">Try again</button>
+</p>
+
+<p *ngIf="loading" class="loading">Reading the floats…</p>
+
+<div *ngIf="!loading && !loadError" class="float-screen">
+
+  <!-- ====================================================================== -->
+  <!-- The four floats                                                         -->
+  <!-- ====================================================================== -->
+  <section class="block" aria-labelledby="balances-heading">
+    <header class="block-head">
+      <h2 id="balances-heading" class="block-title">The four floats</h2>
+      <span class="block-sub">
+        what the books say each holds — select one to top it up or check it against the portal
+      </span>
+    </header>
+
+    <div class="tiles">
+      <button type="button" class="tile" *ngFor="let f of floatAccounts; trackBy: trackByCode"
+              [class.tile-on]="f.accountCode === selectedFloat"
+              (click)="selectFloat(f.accountCode)">
+        <span class="tile-name">{{ f.displayName }}</span>
+        <span class="tile-amount mono">₹{{ balanceOf(f.accountCode) | number: '1.2-2' }}</span>
+        <span class="tile-sub">{{ lastCheckedPhrase(f.accountCode) }}</span>
+      </button>
+    </div>
+  </section>
+
+  <ng-container *ngIf="selectedFloatAccount as wallet">
+
+    <!-- ==================================================================== -->
+    <!-- Recording a top-up — endpoint 19                                     -->
+    <!-- ==================================================================== -->
+    <section class="block" aria-labelledby="topup-heading">
+      <header class="block-head">
+        <h2 id="topup-heading" class="block-title">Recording a top-up — {{ wallet.displayName }}</h2>
+        <span class="block-sub">
+          the portal check below is separate — this just records the top-up itself
+        </span>
+      </header>
+
+      <div class="layout">
+        <div class="col col-form">
+          <section class="card">
+            <div class="field">
+              <label for="topup-amount">
+                {{ selectedIsBonusWallet ? 'Face credited to the wallet' : 'Amount sent' }}
+              </label>
+              <div class="amount-field">
+                <span class="mono amount-rupee" aria-hidden="true">₹</span>
+                <input id="topup-amount" type="text" inputmode="decimal" class="mono amount-input"
+                       autocomplete="off" [(ngModel)]="topupAmountInput" (ngModelChange)="onTopupFieldChanged()">
+              </div>
+              <p class="field-hint" *ngIf="!topupAmountIsUnreadable && !selectedIsBonusWallet">
+                You pay ₹X and the wallet gains exactly ₹X — this wallet carries no bonus.
+              </p>
+              <p class="field-hint" *ngIf="!topupAmountIsUnreadable && selectedIsBonusWallet">
+                What the portal says the wallet gained, including the bonus — read it off the
+                portal rather than typing what you paid.
+              </p>
+              <p class="field-hint field-hint-bad" *ngIf="topupAmountIsUnreadable" role="alert">
+                Type a figure in rupees — digits, with at most two decimals.
+              </p>
+            </div>
+
+            <div class="field" *ngIf="selectedIsBonusWallet">
+              <label for="topup-cost-paid">Cash actually paid</label>
+              <div class="amount-field">
+                <span class="mono amount-rupee" aria-hidden="true">₹</span>
+                <input id="topup-cost-paid" type="text" inputmode="decimal" class="mono amount-input"
+                       autocomplete="off" [(ngModel)]="topupCostPaidInput" (ngModelChange)="onTopupFieldChanged()">
+              </div>
+              <p class="field-hint" *ngIf="!topupCostPaidIsUnreadable && !topupCostPaidExceedsAmount">
+                What left the paying account — the difference from the face credited above is
+                the bonus this top-up captures.
+              </p>
+              <p class="field-hint field-hint-bad" *ngIf="topupCostPaidIsUnreadable" role="alert">
+                Type a figure in rupees — digits, with at most two decimals.
+              </p>
+              <p class="field-hint field-hint-bad" *ngIf="!topupCostPaidIsUnreadable && topupCostPaidExceedsAmount" role="alert">
+                Cash paid cannot exceed the face credited — the bonus adds face for the same cash, never the reverse.
+              </p>
+            </div>
+
+            <div class="field">
+              <label for="topup-date">When it was sent</label>
+              <input id="topup-date" type="date" [(ngModel)]="topupDateInput" (ngModelChange)="onTopupFieldChanged()">
+              <p class="field-hint" *ngIf="!topupDateInFuture">
+                The day the money actually moved, which is the day this gets sealed by.
+              </p>
+              <p class="field-hint field-hint-bad" *ngIf="topupDateInFuture" role="alert">
+                The day the money moved — not ahead of it.
+              </p>
+            </div>
+
+            <div class="field">
+              <span class="field-label-plain">Paid from</span>
+              <div class="choice-row" role="group" aria-label="Paid from">
+                <button type="button" class="choice"
+                        *ngFor="let a of paidFromAccounts; trackBy: trackByCode"
+                        [class.choice-on]="topupPaidFrom === a.accountCode"
+                        [attr.aria-pressed]="topupPaidFrom === a.accountCode"
+                        (click)="chooseTopupPaidFrom(a.accountCode)">
+                  {{ a.displayName }}
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="col col-record">
+          <section class="card card-record">
+            <h3 class="record-title">What gets recorded</h3>
+
+            <div class="goes">
+              <div class="goes-row">
+                <span>{{ wallet.displayName }} (books, cost basis)</span>
+                <span class="mono" *ngIf="topupCostBasis !== null">+₹{{ topupCostBasis | number: '1.2-2' }}</span>
+                <span class="mono" *ngIf="topupCostBasis === null">—</span>
+              </div>
+              <ng-container *ngIf="selectedIsBonusWallet">
+                <div class="goes-row">
+                  <span>Face credited (portal, not the GL)</span>
+                  <span class="mono">+₹{{ (topupAmount ?? 0) | number: '1.2-2' }}</span>
+                </div>
+                <div class="goes-row">
+                  <span>Bonus captured</span>
+                  <span class="mono" *ngIf="topupBonus !== null">+₹{{ topupBonus | number: '1.2-2' }}</span>
+                  <span class="mono" *ngIf="topupBonus === null">—</span>
+                </div>
+              </ng-container>
+              <div class="goes-row">
+                <span>Bank transfer fee</span>
+                <span class="mono" *ngIf="topupFee !== null">+₹{{ topupFee | number: '1.2-2' }}</span>
+                <span class="mono" *ngIf="topupFee === null">—</span>
+              </div>
+              <div class="goes-row goes-total" *ngIf="topupPaidFrom">
+                <span>Out of {{ accountName(topupPaidFrom) }}</span>
+                <span class="mono" *ngIf="topupTotalOut !== null">&minus;₹{{ topupTotalOut | number: '1.2-2' }}</span>
+                <span class="mono" *ngIf="topupTotalOut === null">—</span>
+              </div>
+              <p class="goes-hint" *ngIf="selectedIsBonusWallet">
+                The books carry cost basis, never face value — this wallet's ledger balance
+                moves by the cash paid, not the face credited. The face value is tracked
+                separately and is what the portal check below compares.
+              </p>
+              <p class="goes-hint" *ngIf="topupIsCash">
+                No IMPS fee arises paying from the safe, so the fee leg is left off entirely
+                rather than posted at ₹0.00.
+              </p>
+              <p class="goes-hint" *ngIf="!topupIsCash">
+                The fee is charged for the transfer method, not the balance, so it stays its
+                own expense rather than being folded into the wallet's cost.
+              </p>
+            </div>
+
+            <div class="col-filler"></div>
+
+            <p class="fault" *ngIf="topupError" role="alert">{{ topupError }}</p>
+
+            <button type="button" class="btn btn-primary" [disabled]="!canSubmitTopup" (click)="submitTopup()">
+              {{ topupSubmitting ? 'Recording…' : 'Record the top-up' }}
+            </button>
+            <p class="submit-hint">
+              Pressing this twice does not top the wallet up twice — a repeat of the same
+              press is recognised and the first entry is returned.
+            </p>
+
+            <div class="done" *ngIf="topupResult as done" role="status">
+              <div class="done-head">
+                {{ topupResultWasReplay ? 'Already recorded' : 'Recorded' }} — voucher {{ done.voucherId }}
+              </div>
+              <div class="done-row" *ngFor="let leg of done.legs">
+                <span>{{ leg.accountCode }}</span>
+                <span class="mono">
+                  {{ leg.dr > 0 ? '+' : '−' }}₹{{ (leg.dr > 0 ? leg.dr : leg.cr) | number: '1.2-2' }}
+                </span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================== -->
+    <!-- Checking against the portal — endpoint 4                             -->
+    <!-- ==================================================================== -->
+    <section class="block" aria-labelledby="recon-heading">
+      <header class="block-head">
+        <h2 id="recon-heading" class="block-title">Checking against the portal — {{ wallet.displayName }}</h2>
+        <span class="block-sub">
+          once a day — compares the portal's figure against the books' face ledger, never the
+          cost/GL balance
+        </span>
+      </header>
+
+      <section class="card">
+        <div class="field">
+          <label for="recon-face">What the portal says this wallet holds</label>
+          <div class="amount-field">
+            <span class="mono amount-rupee" aria-hidden="true">₹</span>
+            <input id="recon-face" type="text" inputmode="decimal" class="mono amount-input"
+                   autocomplete="off" [(ngModel)]="reconFaceInput" (ngModelChange)="onReconFieldChanged()">
+          </div>
+          <p class="field-hint" *ngIf="!reconFaceIsUnreadable">
+            Read directly off the operator portal — not derived or guessed.
+          </p>
+          <p class="field-hint field-hint-bad" *ngIf="reconFaceIsUnreadable" role="alert">
+            Type a figure in rupees — digits, with at most two decimals.
+          </p>
+        </div>
+
+        <div class="field">
+          <label for="recon-date">Checked on</label>
+          <input id="recon-date" type="date" [(ngModel)]="reconDateInput" (ngModelChange)="onReconFieldChanged()">
+          <p class="field-hint" *ngIf="reconDateInFuture" role="alert">
+            The day you checked it — not ahead of it.
+          </p>
+        </div>
+
+        <p class="fault" *ngIf="reconError" role="alert">{{ reconError }}</p>
+
+        <button type="button" class="btn btn-primary" [disabled]="!canSubmitRecon" (click)="submitRecon()">
+          {{ reconSubmitting ? 'Checking…' : 'Check it' }}
+        </button>
+        <p class="submit-hint">
+          Once a day per wallet — checking again today shows the same result rather than
+          checking twice.
+        </p>
+
+        <div class="done" *ngIf="reconResult as done" role="status">
+          <div class="done-head">Checked — {{ done.reconDate }}</div>
+
+          <p class="done-line" *ngIf="reconAgrees">
+            Agrees — the portal and the books match.
+          </p>
+
+          <ng-container *ngIf="reconPortalAhead">
+            <p class="done-line done-line-bad">
+              Portal is ahead by ₹{{ reconDrift | number: '1.2-2' }} — almost always a top-up
+              that was never entered.
+            </p>
+            <button type="button" class="btn btn-small" (click)="fixWithTopup()">
+              Enter the missing top-up
+            </button>
+          </ng-container>
+
+          <p class="done-line done-line-bad" *ngIf="reconBooksAhead">
+            Books are ahead by ₹{{ reconDrift | number: '1.2-2' }} — there is no fix for this
+            direction here yet (see next-session-float-two-way-correction.md). Flagging it
+            rather than offering a button that would post the wrong thing.
+          </p>
+        </div>
+      </section>
+    </section>
+
+  </ng-container>
+
+</div>

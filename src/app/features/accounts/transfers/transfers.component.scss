@@ -1,6 +1,6 @@
-// Artboard 13, whole, plus artboard 12's right-hand panel only. Styled the same way as
-// `upi.component.scss` and `close.component.scss` — each screen keeps its own copy of the
-// card/field/btn scaffolding rather than sharing a stylesheet nothing else needs.
+// Artboard 13, whole. Styled the same way as `upi.component.scss` and
+// `close.component.scss` — each screen keeps its own copy of the card/field/btn
+// scaffolding rather than sharing a stylesheet nothing else needs.
 @use '../../shared/tokens' as t;
 
 $amber-bg:     #FFF3DF;
@@ -185,6 +185,14 @@ select {
   font-weight: 600;
 }
 
+// A native date input's own mm/dd/yyyy segments and picker icon don't stretch with the
+// box — full field width just strands the icon far from the text with dead space between,
+// so this one opts out of `.field`'s default stretch and sizes to its content instead.
+input[type='date'] {
+  align-self: flex-start;
+  width: auto;
+}
+
 .field-hint {
   margin: 0;
   font-size: 11px;
@@ -218,35 +226,6 @@ select {
   text-align: right;
   background: t.$surface;
   color: t.$ink;
-}
-
-// -- "Paid from" chip buttons ------------------------------------------------------------
-
-.choice-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.choice {
-  flex: 1;
-  min-width: 120px;
-  height: 42px;
-  border-radius: 4px;
-  border: 1px solid t.$border;
-  background: t.$surface;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  color: t.$ink;
-  cursor: pointer;
-}
-
-.choice-on {
-  border: 2px solid t.$primary;
-  background: t.$primary-tint;
-  color: t.$primary-dark;
-  font-weight: 600;
 }
 
 // -- What gets recorded -----------------------------------------------------------------

@@ -1,0 +1,492 @@
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Subscription } from 'rxjs';
+import {
+  AccountPreview,
+  AccountResponse,
+  PurchaseRequest,
+  ReconciliationResponse,
+  VoucherResponse
+} from '../../accounts/model/accounts.models';
+import {
+  AccountsApiService,
+  asReplayedAccountClose,
+  asReplayedVoucher
+} from '../../accounts/services/accounts-api.service';
+import { newIdempotencyKey } from '../../shared/idempotency-key';
+import { errorSentence } from '../services/recharge-error';
+
+/** The two tills kept out of the top-up's payer picker — see `paidFromAccounts`. */
+export const CASH_RECHARGE = 'CASH_RECHARGE';
+export const CASH_TICKET = 'CASH_TICKET';
+export const CASH_WATER = 'CASH_WATER';
+/** Paying from here is what makes a top-up a cash one — no IMPS fee arises. */
+export const CASH_SAFE = 'CASH_SAFE';
+
+/**
+ * `/recharge/float` — artboard 12, whole. Replaces `/accounts/transfers`' top-up panel
+ * (PR #11/#16), which is removed rather than kept beside this — a screen is one or the
+ * other, never both (`shop-web/CLAUDE.md`). Consolidation decided with the owner
+ * 2026-12-07; endpoint 19 is unaffected, only called from here now.
+ *
+ * ## Three panels, one selected wallet
+ *
+ * The four floats sit in a row at the top, read from endpoint 12 filtered on
+ * `floatPattern` being non-null — never a hardcoded code list, same discipline as every
+ * other picker here. Selecting one drives both panels below it: a top-up (endpoint 19,
+ * unchanged from the old panel, face/cost split carried over verbatim) and a once-a-day
+ * portal check (endpoint 4).
+ *
+ * ## The portal check compares face, never cost — and never sends `explained`
+ *
+ * ⚠ Verified against the real code 2026-12-07 (`recharge-technical-decisions.md` §24):
+ * `endpoint 4`'s `explained.reason = 'RATE_CORRECTION'` is NOT a general float-vs-portal
+ * corrector — it is narrowly a provisional-rate-replacement tool, fixed legs, refused
+ * unless the variance is an OVER. This screen never sends `explained`. `countedAmount` is
+ * sent equal to the float's own current ledger balance — there is nothing else to
+ * independently count on the cost side of a float — so the cost-basis variance is always
+ * zero and no journal posts; the call is purely the audit record, carrying `faceCounted`
+ * (the portal's figure) so the server can return `faceLedger` (`SUM(FACE_DELTA)`) to
+ * compare it against.
+ *
+ * **When the portal is ahead of the books**, the fix is entering the missing top-up
+ * (§8.0/§8.1's long-standing precedent) — `fixWithTopup` prefills the top-up's face field
+ * with the drift and scrolls to it. **When the books are ahead of the portal**, there is no
+ * backend operation that removes face value yet (verified: `ADJUST` is used exactly once,
+ * as a one-time opening-balance seed) — shown as a flagged, unfixable-here state rather
+ * than a button that would post something wrong. See
+ * `next-session-float-two-way-correction.md`.
+ */
+@Component({
+  selector: 'app-float',
+  templateUrl: './float.component.html',
+  styleUrl: './float.component.scss'
+})
+export class FloatComponent implements OnInit, OnDestroy {
+  accounts: AccountResponse[] = [];
+  previewAccounts: AccountPreview[] = [];
+  loading = true;
+  loadError = '';
+
+  /** `rc_setting['float.imps.fee']`, in rupees, or `null` when `GET /config` could not be read. */
+  floatImpsFee: number | null = null;
+
+  selectedFloat = '';
+
+  // -- The top-up, endpoint 19 (ported from the old /accounts/transfers panel) ----------
+
+  topupAmountInput = '';
+  /** Cash actually paid, distinct from the face credited — only asked for a bonus wallet. */
+  topupCostPaidInput = '';
+  topupDateInput = todayIso();
+  topupPaidFrom = '';
+
+  topupSubmitting = false;
+  topupError = '';
+  topupResult: VoucherResponse | null = null;
+  private topupIdempotencyKey = newIdempotencyKey();
+
+  // -- The portal check, endpoint 4 ------------------------------------------------------
+
+  reconFaceInput = '';
+  reconDateInput = todayIso();
+  reconSubmitting = false;
+  reconError = '';
+  reconResult: ReconciliationResponse | null = null;
+
+  private readonly subscriptions = new Subscription();
+
+  constructor(private api: AccountsApiService) {}
+
+  ngOnInit(): void {
+    this.load();
+    this.loadConfig();
+  }
+
+  ngOnDestroy(): void {
+    this.subscriptions.unsubscribe();
+  }
+
+  load(): void {
+    this.loading = true;
+    this.loadError = '';
+    this.subscriptions.add(
+      this.api.accounts().subscribe({
+        next: (accounts) => {
+          this.accounts = accounts;
+          this.prefillDefaults();
+          this.loadPreview();
+        },
+        error: (error) => {
+          this.loading = false;
+          this.loadError = errorSentence(error);
+        }
+      })
+    );
+  }
+
+  private loadPreview(): void {
+    this.subscriptions.add(
+      this.api.closePreview().subscribe({
+        next: (preview) => {
+          this.loading = false;
+          this.previewAccounts = preview.accounts;
+        },
+        error: (error) => {
+          this.loading = false;
+          this.loadError = errorSentence(error);
+        }
+      })
+    );
+  }
+
+  private loadConfig(): void {
+    this.subscriptions.add(
+      this.api.config().subscribe({
+        next: (config) => {
+          const value = config?.floatImpsFee;
+          this.floatImpsFee = typeof value === 'number' && value >= 0 ? value : null;
+        },
+        error: () => (this.floatImpsFee = null)
+      })
+    );
+  }
+
+  private prefillDefaults(): void {
+    if (!this.selectedFloat && this.floatAccounts.length) {
+      this.selectedFloat = this.floatAccounts[0].accountCode;
+    }
+    if (!this.topupPaidFrom && this.paidFromAccounts.length) {
+      this.topupPaidFrom = this.paidFromAccounts[0].accountCode;
+    }
+  }
+
+  // -- The pickers ------------------------------------------------------------------------
+
+  get floatAccounts(): AccountResponse[] {
+    return this.accounts.filter((a) => !!a.floatPattern);
+  }
+
+  get paidFromAccounts(): AccountResponse[] {
+    return this.accounts.filter(
+      (a) =>
+        a.reportGroup === 'CASH_AND_BANK'
+        && a.allowManual
+        && a.accountCode !== CASH_RECHARGE
+        && a.accountCode !== CASH_TICKET
+        && a.accountCode !== CASH_WATER
+    );
+  }
+
+  get selectedFloatAccount(): AccountResponse | undefined {
+    return this.floatAccounts.find((a) => a.accountCode === this.selectedFloat);
+  }
+
+  get selectedPreview(): AccountPreview | undefined {
+    return this.previewAccounts.find((a) => a.accountCode === this.selectedFloat);
+  }
+
+  /** `FLOAT_PATTERN = 'BONUS_TOPUP'` — read off the selected account, never a code list. */
+  get selectedIsBonusWallet(): boolean {
+    return this.selectedFloatAccount?.floatPattern === 'BONUS_TOPUP';
+  }
+
+  selectFloat(code: string): void {
+    if (code === this.selectedFloat) {
+      return;
+    }
+    this.selectedFloat = code;
+    this.topupCostPaidInput = '';
+    this.topupError = '';
+    this.topupResult = null;
+    this.reconFaceInput = '';
+    this.reconError = '';
+    this.reconResult = null;
+  }
+
+  accountName(code: string): string {
+    return this.accounts.find((a) => a.accountCode === code)?.displayName ?? code;
+  }
+
+  balanceOf(code: string): number {
+    return this.previewAccounts.find((a) => a.accountCode === code)?.derivedBalance ?? 0;
+  }
+
+  lastCheckedPhrase(code: string): string {
+    const last = this.previewAccounts.find((a) => a.accountCode === code)?.lastReconDate;
+    return last ? `last checked ${last}` : 'never checked';
+  }
+
+  trackByCode(_index: number, account: AccountResponse): string {
+    return account.accountCode;
+  }
+
+  // -- The top-up's figures and validation (ported from transfers.component.ts) ----------
+
+  get topupAmount(): number | null {
+    return parseRupees(this.topupAmountInput);
+  }
+
+  get topupAmountIsUnreadable(): boolean {
+    return this.topupAmountInput.trim() !== '' && this.topupAmount === null;
+  }
+
+  get topupCostPaid(): number | null {
+    return parseRupees(this.topupCostPaidInput);
+  }
+
+  get topupCostPaidIsUnreadable(): boolean {
+    return this.topupCostPaidInput.trim() !== '' && this.topupCostPaid === null;
+  }
+
+  /** The bonus adds face for the same cash — cost paid can never exceed it (`PurchaseRequest`). */
+  get topupCostPaidExceedsAmount(): boolean {
+    return (
+      this.topupCostPaid !== null && this.topupAmount !== null && this.topupCostPaid > this.topupAmount
+    );
+  }
+
+  /** What leaves the paying account, cost basis only — face value never does (§3.1). */
+  get topupCostBasis(): number | null {
+    return this.selectedIsBonusWallet ? this.topupCostPaid : this.topupAmount;
+  }
+
+  /** Face credited less cash paid — the bonus this top-up captures. Informational only. */
+  get topupBonus(): number | null {
+    if (!this.selectedIsBonusWallet || this.topupAmount === null || this.topupCostPaid === null) {
+      return null;
+    }
+    return (paise(this.topupAmount) - paise(this.topupCostPaid)) / 100;
+  }
+
+  /** Paying from the safe is what makes this a cash top-up (E7, §1.3). */
+  get topupIsCash(): boolean {
+    return this.topupPaidFrom === CASH_SAFE;
+  }
+
+  get topupFee(): number | null {
+    return this.topupIsCash ? 0 : this.floatImpsFee;
+  }
+
+  /** Cost basis plus fee, never face plus fee — see `topupCostBasis`. */
+  get topupTotalOut(): number | null {
+    const cost = this.topupCostBasis;
+    const fee = this.topupFee;
+    if (cost === null || fee === null) {
+      return null;
+    }
+    return (paise(cost) + paise(fee)) / 100;
+  }
+
+  get topupDateInFuture(): boolean {
+    return !!this.topupDateInput && this.topupDateInput > todayIso();
+  }
+
+  onTopupFieldChanged(): void {
+    this.topupError = '';
+    this.topupResult = null;
+  }
+
+  chooseTopupPaidFrom(code: string): void {
+    this.topupPaidFrom = code;
+    this.onTopupFieldChanged();
+  }
+
+  get canSubmitTopup(): boolean {
+    return (
+      !this.topupSubmitting
+      && !!this.selectedFloat
+      && !!this.topupPaidFrom
+      && this.topupAmount !== null
+      && this.topupAmount > 0
+      && !!this.topupDateInput
+      && !this.topupDateInFuture
+      && this.topupFee !== null
+      && (!this.selectedIsBonusWallet
+        || (this.topupCostPaid !== null && this.topupCostPaid > 0 && !this.topupCostPaidExceedsAmount))
+    );
+  }
+
+  submitTopup(): void {
+    const amount = this.topupAmount;
+    const fee = this.topupFee;
+    if (amount === null || fee === null || !this.canSubmitTopup) {
+      return;
+    }
+
+    this.topupSubmitting = true;
+    this.topupError = '';
+    const request: PurchaseRequest = {
+      voucherDate: this.topupDateInput,
+      floatAccountCode: this.selectedFloat,
+      amount,
+      sourceAccountCode: this.topupPaidFrom,
+      transferFee: fee
+    };
+    if (this.selectedIsBonusWallet && this.topupCostPaid !== null) {
+      request.costPaid = this.topupCostPaid;
+    }
+    this.subscriptions.add(
+      this.api
+        .postPurchase(request, this.topupIdempotencyKey)
+        .subscribe({
+          next: (response) => this.topupPosted(response),
+          error: (error) => {
+            this.topupSubmitting = false;
+            const replayed = asReplayedVoucher(error);
+            if (replayed) {
+              this.topupPosted(replayed);
+              return;
+            }
+            this.topupError = errorSentence(error);
+          }
+        })
+    );
+  }
+
+  private topupPosted(response: VoucherResponse): void {
+    this.topupSubmitting = false;
+    this.topupResult = response;
+    this.topupAmountInput = '';
+    this.topupCostPaidInput = '';
+    this.topupIdempotencyKey = newIdempotencyKey();
+    // Re-read: the top-up just moved this float's balance, and the reconciliation panel
+    // below reads the ledger figure fresh at submit time, not from a stale snapshot.
+    this.loadPreview();
+  }
+
+  get topupResultWasReplay(): boolean {
+    return !!this.topupResult?.replayed;
+  }
+
+  // -- The portal check, endpoint 4 -------------------------------------------------------
+
+  get reconFace(): number | null {
+    return parseRupees(this.reconFaceInput);
+  }
+
+  get reconFaceIsUnreadable(): boolean {
+    return this.reconFaceInput.trim() !== '' && this.reconFace === null;
+  }
+
+  get reconDateInFuture(): boolean {
+    return !!this.reconDateInput && this.reconDateInput > todayIso();
+  }
+
+  onReconFieldChanged(): void {
+    this.reconError = '';
+    this.reconResult = null;
+  }
+
+  get canSubmitRecon(): boolean {
+    return (
+      !this.reconSubmitting
+      && !!this.selectedFloat
+      && this.reconFace !== null
+      && this.reconFace >= 0
+      && !!this.reconDateInput
+      && !this.reconDateInFuture
+    );
+  }
+
+  submitRecon(): void {
+    const face = this.reconFace;
+    if (face === null || !this.canSubmitRecon) {
+      return;
+    }
+
+    this.reconSubmitting = true;
+    this.reconError = '';
+    // ⚠ countedAmount is the float's own current ledger balance, not a figure the operator
+    // types — there is nothing else to independently count on a float's cost side (§24).
+    // Sending anything else risks a stray unexplained variance journal; sending exactly
+    // this keeps the cost-basis variance at zero so the call is purely the audit record.
+    const countedAmount = this.selectedPreview?.derivedBalance ?? 0;
+    this.subscriptions.add(
+      this.api
+        .closeAccount(this.selectedFloat, {
+          reconDate: this.reconDateInput,
+          countedAmount,
+          faceCounted: face
+        })
+        .subscribe({
+          next: (response) => this.reconPosted(response),
+          error: (error) => {
+            this.reconSubmitting = false;
+            const replayed = asReplayedAccountClose(error);
+            if (replayed) {
+              this.reconPosted(replayed);
+              return;
+            }
+            this.reconError = errorSentence(error);
+          }
+        })
+    );
+  }
+
+  private reconPosted(response: ReconciliationResponse): void {
+    this.reconSubmitting = false;
+    this.reconResult = response;
+    this.loadPreview();
+  }
+
+  /** Portal's figure minus the books' face ledger, in paise — the sign carries the direction. */
+  get reconDriftPaise(): number | null {
+    const result = this.reconResult;
+    if (!result || result.faceCounted == null || result.faceLedger == null) {
+      return null;
+    }
+    return paise(result.faceCounted) - paise(result.faceLedger);
+  }
+
+  get reconAgrees(): boolean {
+    return this.reconDriftPaise === 0;
+  }
+
+  /** The portal shows more face than the books — the almost-always-true cause is a missed top-up. */
+  get reconPortalAhead(): boolean {
+    return (this.reconDriftPaise ?? 0) > 0;
+  }
+
+  /** The books show more face than the portal — no backend fix exists for this direction yet. */
+  get reconBooksAhead(): boolean {
+    return (this.reconDriftPaise ?? 0) < 0;
+  }
+
+  get reconDrift(): number {
+    return Math.abs(this.reconDriftPaise ?? 0) / 100;
+  }
+
+  /** Prefills the top-up's face field with the drift and scrolls to it — nothing else can be
+   *  known automatically; cost paid, paid-from and the date are still the operator's to fill in. */
+  fixWithTopup(): void {
+    this.topupAmountInput = String(this.reconDrift);
+    this.onTopupFieldChanged();
+    document.getElementById('topup-amount')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+// -- Small helpers, kept local — see `close.component.ts`'s own copy for why --------------
+
+function paise(rupeeValue: number): number {
+  return Math.round(rupeeValue * 100);
+}
+
+/** `₹` and thousands separators are accepted because a prefilled field may carry them. */
+export function parseRupees(input: string): number | null {
+  const cleaned = (input ?? '').replace(/[₹,\s]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) {
+    return null;
+  }
+  const value = Number(cleaned);
+  return Number.isFinite(value) ? value : null;
+}
+
+function isoOf(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function todayIso(): string {
+  return isoOf(new Date());
+}

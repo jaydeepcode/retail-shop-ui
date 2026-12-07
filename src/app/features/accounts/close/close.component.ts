@@ -295,10 +295,11 @@ export class CloseComponent implements OnInit, OnDestroy {
    * for everything closeable and other screens consume the same call.
    *
    * Offering them here would be worse than leaving them out. A float's close is **the only
-   * place its balance may be corrected** (§1.1, log §14.9), and doing that needs the portal's
-   * face figure and the `RATE_CORRECTION` reason — which is artboard 12, the float top-up,
-   * and is not this screen. A float counted through a plain count box would post a variance
-   * to `EXP_CASH_SHORT` and quietly skip the correction that was the point.
+   * place its portal figure is checked** — `/recharge/float` (artboard 12), not this screen,
+   * and never through `RATE_CORRECTION` (verified `recharge-technical-decisions.md` §24: that
+   * reason is a narrow provisional-rate tool, not a general float-vs-portal corrector). A
+   * float counted through a plain count box here would post an unexplained cash variance and
+   * quietly skip the comparison that was the point.
    *
    * So they are named rather than dropped: {@link elsewhereSentence} says they exist and
    * where they close. A screen that silently omitted them would read as complete.
@@ -327,8 +328,8 @@ export class CloseComponent implements OnInit, OnDestroy {
       parts.push(`${countWord(floats)} operator floats`);
     }
     return `${parts.join(' and ')} also close on their own, and not from here — a float's`
-      + ' count is the only place its balance may be corrected, which needs the portal'
-      + ' figure. Those screens are the UPI and Move money tabs, still to be built.';
+      + ' count is the only place its portal figure is checked, at /recharge/float. UPI'
+      + ' Clearing closes through its own tab; the banks have no close screen of their own yet.';
   }
 
   get members(): MemberPreview[] {

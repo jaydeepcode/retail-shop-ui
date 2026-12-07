@@ -7,20 +7,20 @@ import { SectionPlaceholderComponent } from '../shared/section-placeholder/secti
 import { ConnectionsComponent } from './connections/connections.component';
 import { CounterComponent } from './counter/counter.component';
 import { FailureComponent } from './failure/failure.component';
+import { FloatComponent } from './float/float.component';
 import { HistoryComponent } from './history/history.component';
 import { NumberGroupsPipe } from './number-groups.pipe';
 import { RechargeShellComponent } from './recharge-shell/recharge-shell.component';
 import { WorklistComponent } from './worklist/worklist.component';
 
 /**
- * Artboards 1-8. The counter is the section's entry, not a search screen: FRD §8.7:316
- * keeps cash and UPI sales anonymous, so recharge does not copy water's
+ * Artboards 1-8, plus 12. The counter is the section's entry, not a search screen: FRD
+ * §8.7:316 keeps cash and UPI sales anonymous, so recharge does not copy water's
  * find-the-person-first.
  *
- * ⚠ `float` and `rates` stay placeholders, and that is a decision rather than a gap.
- * §14.9 found the float top-up endpoint does not exist at all —
- * `design-ledger-api.md` §1.3 ships manual endpoints for payments, contras and journals
- * and never mentions Purchase — and treasury is S5 in `implementation-plan.md` §1.
+ * ⚠ `rates` stays a placeholder, and that is a decision rather than a gap — the commission
+ * rate table is its own, separate piece of work (§15.7). `float` is built (2026-12-07),
+ * consolidated out of `/accounts/transfers`' former top-up panel — see `float.component.ts`.
  */
 const routes: Routes = [
   {
@@ -45,19 +45,9 @@ const routes: Routes = [
       },
       {
         path: 'float',
-        component: SectionPlaceholderComponent,
-        data: {
-          copy: {
-            title: 'Float top-up',
-            note: 'Artboard 12. Two backend pieces are missing before this works: §14.9 has the decision. S5, not S3.',
-            slated: [
-              'The four wallets and what the books say each holds',
-              'A top-up, which needs the Purchase endpoint that does not exist yet',
-              'The portal figure, read and typed by hand — there is no vendor API',
-              'A correction, posted by the float-close endpoint and never the generic journal one'
-            ]
-          }
-        }
+        component: FloatComponent,
+        // Never part of a sale, same reasoning as connections.
+        data: { floatStrip: false }
       },
       {
         path: 'rates',
@@ -85,6 +75,7 @@ const routes: Routes = [
     CounterComponent,
     WorklistComponent,
     FailureComponent,
+    FloatComponent,
     HistoryComponent,
     ConnectionsComponent,
     NumberGroupsPipe

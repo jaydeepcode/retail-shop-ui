@@ -1,0 +1,375 @@
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { FormsModule } from '@angular/forms';
+import { environment } from '../../../../environments/environment';
+import {
+  AccountPreview,
+  AccountResponse,
+  ClosePreviewResponse,
+  ReconciliationResponse,
+  SharedConfigResponse,
+  VoucherResponse
+} from '../../accounts/model/accounts.models';
+import { FloatComponent } from './float.component';
+
+const base = environment.apiUrl;
+
+function account(overrides: Partial<AccountResponse>): AccountResponse {
+  return {
+    accountCode: 'X',
+    displayName: 'X',
+    accountType: 'ASSET',
+    businessCode: 'SHARED',
+    reportGroup: 'CASH_AND_BANK',
+    cashPool: null,
+    isPoolPrimary: false,
+    allowManual: true,
+    requiresParty: false,
+    reconcilable: true,
+    floatPattern: null,
+    sortOrder: 0,
+    ...overrides
+  };
+}
+
+/** V21's actual seed, trimmed to what this screen's pickers care about. */
+function accountsResponse(): AccountResponse[] {
+  return [
+    account({ accountCode: 'CASH_SAFE', displayName: 'Cash-Safe', sortOrder: 125 }),
+    account({ accountCode: 'BANK_JANATA', displayName: 'Janata Sahakari Bank', sortOrder: 130 }),
+    account({
+      accountCode: 'FLOAT_ARTL',
+      displayName: 'Airtel Float',
+      reportGroup: 'FLOAT',
+      allowManual: false,
+      floatPattern: 'BONUS_TOPUP',
+      sortOrder: 900
+    }),
+    account({
+      accountCode: 'FLOAT_RJIO',
+      displayName: 'Jio Float',
+      reportGroup: 'FLOAT',
+      allowManual: false,
+      floatPattern: 'BONUS_TOPUP',
+      sortOrder: 910
+    }),
+    account({
+      accountCode: 'FLOAT_VI',
+      displayName: 'Vi Float',
+      reportGroup: 'FLOAT',
+      allowManual: false,
+      floatPattern: 'BONUS_TOPUP',
+      sortOrder: 920
+    }),
+    account({
+      accountCode: 'FLOAT_A1TOPUP',
+      displayName: 'A1Topup Float',
+      reportGroup: 'FLOAT',
+      allowManual: false,
+      floatPattern: 'TXN_RATE',
+      sortOrder: 930
+    })
+  ];
+}
+
+function accountPreview(overrides: Partial<AccountPreview>): AccountPreview {
+  return {
+    accountCode: 'X',
+    displayName: 'X',
+    derivedBalance: 0,
+    lastClosedAt: null,
+    lastReconDate: null,
+    ...overrides
+  };
+}
+
+function previewResponse(accounts: AccountPreview[] = []): ClosePreviewResponse {
+  return { pools: [], accounts };
+}
+
+function config(overrides: Partial<SharedConfigResponse> = {}): SharedConfigResponse {
+  return { changeDisplayThreshold: 5, floatImpsFee: 5, ...overrides };
+}
+
+function voucher(overrides: Partial<VoucherResponse> = {}): VoucherResponse {
+  return {
+    voucherId: 9201,
+    voucherType: 'PURCHASE',
+    voucherDate: '2026-12-07',
+    voucherDttm: '2026-12-07T10:00:00',
+    narration: 'Float top-up',
+    sourceType: null,
+    sourceRef: null,
+    reversesVoucherId: null,
+    sealedAt: '2026-12-07T10:00:00',
+    legs: [
+      { lineNo: 1, accountCode: 'FLOAT_A1TOPUP', dr: 10000, cr: 0, partyCustId: null, paymentMethod: null, lineNarration: null },
+      { lineNo: 2, accountCode: 'CASH_SAFE', dr: 0, cr: 10000, partyCustId: null, paymentMethod: null, lineNarration: null }
+    ],
+    replayed: false,
+    ...overrides
+  };
+}
+
+function reconciliation(overrides: Partial<ReconciliationResponse> = {}): ReconciliationResponse {
+  return {
+    reconId: 501,
+    accountCode: 'FLOAT_ARTL',
+    reconDate: '2026-12-07',
+    countedAmount: 2000,
+    ledgerAmount: 2000,
+    varianceAmount: 0,
+    faceCounted: 2060,
+    faceLedger: 2060,
+    note: null,
+    varianceVoucherId: null,
+    closedAt: '2026-12-07T10:00:00',
+    ...overrides
+  };
+}
+
+describe('FloatComponent', () => {
+  let fixture: ComponentFixture<FloatComponent>;
+  let float: FloatComponent;
+  let http: HttpTestingController;
+
+  function open(
+    accounts = accountsResponse(),
+    preview = previewResponse([
+      accountPreview({ accountCode: 'FLOAT_ARTL', displayName: 'Airtel Float', derivedBalance: 2000 }),
+      accountPreview({ accountCode: 'FLOAT_RJIO', displayName: 'Jio Float', derivedBalance: 0 }),
+      accountPreview({ accountCode: 'FLOAT_VI', displayName: 'Vi Float', derivedBalance: 0 }),
+      accountPreview({ accountCode: 'FLOAT_A1TOPUP', displayName: 'A1Topup Float', derivedBalance: 5000 })
+    ]),
+    cfg = config()
+  ): void {
+    fixture.detectChanges();
+    http.expectOne(`${base}/accounts`).flush(accounts);
+    http.expectOne(`${base}/accounts/close-preview`).flush(preview);
+    http.expectOne(`${base}/config`).flush(cfg);
+    fixture.detectChanges();
+  }
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [HttpClientTestingModule, FormsModule],
+      declarations: [FloatComponent]
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(FloatComponent);
+    float = fixture.componentInstance;
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  // -- The pickers --------------------------------------------------------
+
+  it('offers the four FLOAT_* accounts by floatPattern, never by a hardcoded code list', () => {
+    open();
+    const codes = float.floatAccounts.map((a) => a.accountCode);
+    expect(codes).toEqual(['FLOAT_ARTL', 'FLOAT_RJIO', 'FLOAT_VI', 'FLOAT_A1TOPUP']);
+  });
+
+  it('defaults the selected float to the first one', () => {
+    open();
+    expect(float.selectedFloat).toBe('FLOAT_ARTL');
+    expect(float.selectedIsBonusWallet).toBe(true);
+  });
+
+  it('reads each tile\'s balance from the close-preview call, not the accounts list', () => {
+    open();
+    expect(float.balanceOf('FLOAT_ARTL')).toBe(2000);
+    expect(float.balanceOf('FLOAT_A1TOPUP')).toBe(5000);
+  });
+
+  it('clears a stale costPaid and recon figure when the selected float changes', () => {
+    open();
+    float.topupCostPaidInput = '2,000';
+    float.reconFaceInput = '2,060';
+    float.selectFloat('FLOAT_A1TOPUP');
+    expect(float.topupCostPaidInput).toBe('');
+    expect(float.reconFaceInput).toBe('');
+    expect(float.selectedIsBonusWallet).toBe(false);
+  });
+
+  // -- The top-up, endpoint 19, a TXN_RATE wallet --------------------------
+
+  it('sends transferFee: 0 for a cash top-up on a TXN_RATE wallet, with no costPaid', () => {
+    open();
+    float.selectFloat('FLOAT_A1TOPUP');
+    float.topupAmountInput = '10,000';
+    float.topupDateInput = '2026-10-04';
+    float.chooseTopupPaidFrom('CASH_SAFE');
+
+    expect(float.topupIsCash).toBe(true);
+    expect(float.canSubmitTopup).toBe(true);
+
+    float.submitTopup();
+    const request = http.expectOne(`${base}/vouchers/purchases`);
+    expect(request.request.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(request.request.body).toEqual({
+      voucherDate: '2026-10-04',
+      floatAccountCode: 'FLOAT_A1TOPUP',
+      amount: 10000,
+      sourceAccountCode: 'CASH_SAFE',
+      transferFee: 0
+    });
+    request.flush(voucher(), { status: 201, statusText: 'Created' });
+    // The top-up re-reads balances — another close-preview call follows.
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+  });
+
+  it('treats a 409 on the top-up as the answer it carries and mints a fresh key', () => {
+    open();
+    float.selectFloat('FLOAT_A1TOPUP');
+    float.topupAmountInput = '10,000';
+    float.chooseTopupPaidFrom('CASH_SAFE');
+    float.submitTopup();
+
+    const first = http.expectOne(`${base}/vouchers/purchases`);
+    const firstKey = first.request.headers.get('Idempotency-Key');
+    first.flush(voucher({ replayed: true }), { status: 409, statusText: 'Conflict' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+    fixture.detectChanges();
+
+    expect(float.topupError).toBe('');
+    expect(float.topupResult?.replayed).toBe(true);
+
+    float.topupAmountInput = '2,000';
+    float.submitTopup();
+    const second = http.expectOne(`${base}/vouchers/purchases`);
+    expect(second.request.headers.get('Idempotency-Key')).not.toBe(firstKey);
+    second.flush(voucher({ voucherId: 9203 }), { status: 201, statusText: 'Created' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+  });
+
+  // -- The top-up, a BONUS_TOPUP wallet -------------------------------------
+
+  it('refuses to submit a BONUS_TOPUP wallet without costPaid', () => {
+    open();
+    float.topupAmountInput = '2,060';
+    float.chooseTopupPaidFrom('CASH_SAFE');
+    expect(float.selectedIsBonusWallet).toBe(true);
+    expect(float.canSubmitTopup).toBe(false);
+  });
+
+  it('refuses, client-side, a costPaid exceeding the face credited', () => {
+    open();
+    float.topupAmountInput = '2,060';
+    float.topupCostPaidInput = '2,100';
+    float.chooseTopupPaidFrom('CASH_SAFE');
+    expect(float.topupCostPaidExceedsAmount).toBe(true);
+    expect(float.canSubmitTopup).toBe(false);
+  });
+
+  it('sends costPaid for a bonus wallet and posts the cost, not the face, as the total out', () => {
+    open();
+    float.topupAmountInput = '2,060';
+    float.topupCostPaidInput = '2,000';
+    float.topupDateInput = '2026-12-07';
+    float.chooseTopupPaidFrom('CASH_SAFE');
+
+    expect(float.topupBonus).toBe(60);
+    expect(float.topupTotalOut).toBe(2000);
+
+    float.submitTopup();
+    const request = http.expectOne(`${base}/vouchers/purchases`);
+    expect(request.request.body).toEqual({
+      voucherDate: '2026-12-07',
+      floatAccountCode: 'FLOAT_ARTL',
+      amount: 2060,
+      sourceAccountCode: 'CASH_SAFE',
+      transferFee: 0,
+      costPaid: 2000
+    });
+    request.flush(voucher({ voucherId: 9301 }), { status: 201, statusText: 'Created' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+  });
+
+  // -- The portal check, endpoint 4 -----------------------------------------
+
+  it('sends countedAmount as the float\'s own ledger balance, never a typed figure, and no explained block', () => {
+    open();
+    float.reconFaceInput = '2,060';
+    float.reconDateInput = '2026-12-07';
+    float.submitRecon();
+
+    const request = http.expectOne(`${base}/accounts/FLOAT_ARTL/reconciliations`);
+    expect(request.request.body).toEqual({
+      reconDate: '2026-12-07',
+      countedAmount: 2000,
+      faceCounted: 2060
+    });
+    request.flush(reconciliation(), { status: 201, statusText: 'Created' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+  });
+
+  it('shows "agrees" when the portal matches the books\' face ledger', () => {
+    open();
+    float.reconFaceInput = '2,060';
+    float.submitRecon();
+    http.expectOne(`${base}/accounts/FLOAT_ARTL/reconciliations`)
+      .flush(reconciliation({ faceCounted: 2060, faceLedger: 2060 }), { status: 201, statusText: 'Created' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+
+    expect(float.reconAgrees).toBe(true);
+    expect(float.reconPortalAhead).toBe(false);
+    expect(float.reconBooksAhead).toBe(false);
+  });
+
+  it('flags "portal ahead" and prefills the top-up\'s face field with the drift', () => {
+    open();
+    float.reconFaceInput = '2,120';
+    float.submitRecon();
+    http.expectOne(`${base}/accounts/FLOAT_ARTL/reconciliations`)
+      .flush(reconciliation({ faceCounted: 2120, faceLedger: 2060 }), { status: 201, statusText: 'Created' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+
+    expect(float.reconPortalAhead).toBe(true);
+    expect(float.reconDrift).toBe(60);
+
+    float.fixWithTopup();
+    expect(float.topupAmountInput).toBe('60');
+  });
+
+  it('flags "books ahead" with no fix offered', () => {
+    open();
+    float.reconFaceInput = '2,000';
+    float.submitRecon();
+    http.expectOne(`${base}/accounts/FLOAT_ARTL/reconciliations`)
+      .flush(reconciliation({ faceCounted: 2000, faceLedger: 2060 }), { status: 201, statusText: 'Created' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+
+    expect(float.reconBooksAhead).toBe(true);
+    expect(float.reconPortalAhead).toBe(false);
+  });
+
+  it('treats a 409 on the check as the already-recorded answer, same as a fresh one', () => {
+    open();
+    float.reconFaceInput = '2,060';
+    float.submitRecon();
+    http.expectOne(`${base}/accounts/FLOAT_ARTL/reconciliations`)
+      .flush(reconciliation(), { status: 409, statusText: 'Conflict' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+
+    expect(float.reconError).toBe('');
+    expect(float.reconResult?.reconId).toBe(501);
+  });
+
+  it('refuses, client-side, a check dated in the future', () => {
+    open();
+    float.reconFaceInput = '2,060';
+    float.reconDateInput = farFutureIso();
+    expect(float.reconDateInFuture).toBe(true);
+    expect(float.canSubmitRecon).toBe(false);
+  });
+});
+
+function farFutureIso(): string {
+  const date = new Date();
+  date.setDate(date.getDate() + 3);
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}

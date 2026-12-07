@@ -36,9 +36,9 @@ const routes: Routes = [
       { path: 'expenses', component: ExpensesComponent },
       // ⚠ No `copy` any more, for the same reason `close` and `upi` carry none: the
       // placeholder this route stood for is gone, replaced rather than kept beside it.
-      // Endpoint 8 (artboard 13, whole) and endpoint 19's capture form only (artboard 12's
-      // right-hand panel) — the wallet-versus-portal check on artboard 12's left is
-      // endpoint 4 and a separate session's work.
+      // Endpoint 8 (artboard 13, whole) only — the float top-up half of artboard 12 that
+      // used to live here (endpoint 19) moved to `/recharge/float` 2026-12-07, consolidated
+      // with the wallet balances and the portal check rather than split across two screens.
       { path: 'transfers', component: TransfersComponent },
       // ⚠ No `copy` any more, for the same reason every other screen on this bar carries
       // none: the placeholder this route stood for is gone, replaced rather than kept

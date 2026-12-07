@@ -1,0 +1,89 @@
+<a routerLink="/accounts/reports" class="back-link">&larr; Reports</a>
+
+<p *ngIf="loadError" class="fault" role="alert">
+  {{ loadError }}
+  <button type="button" class="btn btn-small" (click)="load()">Try again</button>
+</p>
+
+<p *ngIf="loading" class="loading">Reading the accounts&hellip;</p>
+
+<div *ngIf="!loading && !loadError" class="sheet">
+
+  <div class="head-row">
+    <h1 class="title">Balance sheet</h1>
+    <div class="field">
+      <label for="as-of">As of</label>
+      <input id="as-of" type="date" [(ngModel)]="asOfInput" (ngModelChange)="onAsOfChanged()">
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi kpi-blue">
+      <div class="kpi-label">Total assets</div>
+      <div class="kpi-amount mono">₹{{ totalAssets | number: '1.2-2' }}</div>
+    </div>
+    <div class="kpi kpi-amber">
+      <div class="kpi-label">Total liabilities</div>
+      <div class="kpi-amount mono">₹{{ totalLiabilities | number: '1.2-2' }}</div>
+    </div>
+    <div class="kpi kpi-purple">
+      <div class="kpi-label">Total equity</div>
+      <div class="kpi-amount mono">₹{{ totalEquity | number: '1.2-2' }}</div>
+    </div>
+  </div>
+
+  <div class="card" *ngIf="assetComposition.length">
+    <div class="card-heading">Asset composition</div>
+    <div class="composition-bar">
+      <div class="composition-segment" *ngFor="let seg of assetComposition; let i = index"
+           [style.width.%]="seg.share" [class]="'seg-' + i"></div>
+    </div>
+    <div class="composition-legend">
+      <span class="legend-item" *ngFor="let seg of assetComposition; let i = index">
+        <span class="legend-dot" [class]="'seg-' + i"></span>
+        {{ seg.label }} <span class="legend-figure">₹{{ seg.amount | number: '1.2-2' }} &middot; {{ seg.share | number: '1.0-0' }}%</span>
+      </span>
+    </div>
+  </div>
+
+  <div class="card card-table">
+    <div class="toggle-all-row">
+      <button type="button" class="link-btn" (click)="toggleAll()">{{ allOpen ? 'Collapse all' : 'Expand all' }}</button>
+    </div>
+
+    <ng-container *ngFor="let group of groups; trackBy: trackByGroup">
+      <button type="button" class="group-btn" (click)="toggleGroup(group)" [attr.aria-expanded]="group.open">
+        <span class="group-label">{{ group.label }} <span class="group-count">({{ group.accounts.length }})</span></span>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+             [style.transform]="group.open ? 'rotate(180deg)' : 'none'"><path d="M4 6l4 4 4-4"/></svg>
+      </button>
+
+      <div class="rows" *ngIf="group.open">
+        <a class="row" *ngFor="let account of group.accounts; trackBy: trackByAccount"
+           [routerLink]="['/accounts/reports/balance-sheet', account.accountCode]">
+          <span>{{ account.displayName }} <span class="code mono">{{ account.accountCode }}</span></span>
+          <span class="amt mono">₹{{ account.balance | number: '1.2-2' }}</span>
+        </a>
+      </div>
+      <div class="subtotal">
+        <span>Subtotal &mdash; {{ group.label }}</span>
+        <span class="amt mono">₹{{ group.subtotal | number: '1.2-2' }}</span>
+      </div>
+    </ng-container>
+
+    <div class="grand-total">
+      <span>Total liabilities &amp; equity</span>
+      <span class="amt mono">₹{{ (totalLiabilities + totalEquity) | number: '1.2-2' }}</span>
+    </div>
+
+    <div class="balance-banner" [class.is-off]="!balances">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8l3.5 3.5L13 4.5"/></svg>
+      <span *ngIf="balances">Balances &mdash; assets equal liabilities + equity</span>
+      <span *ngIf="!balances">Does not balance &mdash; assets and liabilities + equity disagree</span>
+    </div>
+  </div>
+
+  <p class="hint">Click a group to expand its accounts. Click any account row to open its running ledger.</p>
+</div>

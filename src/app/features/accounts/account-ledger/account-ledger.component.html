@@ -1,0 +1,65 @@
+<a routerLink="/accounts/reports/balance-sheet" class="back-link">&larr; Balance sheet</a>
+
+<p *ngIf="loadError" class="fault" role="alert">
+  {{ loadError }}
+  <button type="button" class="btn btn-small" (click)="load(page)">Try again</button>
+</p>
+
+<p *ngIf="loading" class="loading">Reading the ledger&hellip;</p>
+
+<div *ngIf="!loading && !loadError" class="ledger">
+
+  <div class="head-row">
+    <div class="head-text">
+      <h1 class="title">{{ displayName }} <span class="code mono">{{ accountCode }}</span></h1>
+    </div>
+    <div class="pickers">
+      <div class="field">
+        <label for="ledger-from">From</label>
+        <input id="ledger-from" type="date" [(ngModel)]="fromInput" (ngModelChange)="onRangeChanged()">
+      </div>
+      <div class="field">
+        <label for="ledger-to">To</label>
+        <input id="ledger-to" type="date" [(ngModel)]="toInput" (ngModelChange)="onRangeChanged()">
+      </div>
+    </div>
+  </div>
+
+  <div class="card" *ngIf="mostRecentBalance !== null">
+    <div class="running-head">
+      <div class="card-heading">{{ isCurrent ? 'Current balance' : 'Balance, most recent entry shown' }}</div>
+      <div class="running-amount mono">₹{{ mostRecentBalance | number: '1.2-2' }}</div>
+    </div>
+    <svg *ngIf="chronological.length > 1" width="100%" height="70" viewBox="0 0 760 70" preserveAspectRatio="none"
+         role="img" aria-label="Running balance over the entries shown">
+      <polyline [attr.points]="sparklinePoints(760, 60)" fill="none" stroke="#2B4FD8" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </div>
+
+  <div class="card card-table">
+    <div class="led-row led-head">
+      <span>Date</span><span>Voucher</span><span>Narration</span>
+      <span class="num">Debit</span><span class="num">Credit</span><span class="num">Balance</span>
+    </div>
+
+    <div class="led-row" *ngFor="let line of lines; trackBy: trackByLine">
+      <span class="mono">{{ line.voucherDate }}</span>
+      <span class="mono voucher-cell">#{{ line.voucherId }}<span class="source">{{ line.sourceType }}</span></span>
+      <span>{{ line.lineNarration || line.narration || '—' }}</span>
+      <span class="mono num">{{ line.drAmount > 0 ? ('₹' + (line.drAmount | number: '1.2-2')) : '—' }}</span>
+      <span class="mono num">{{ line.crAmount > 0 ? ('₹' + (line.crAmount | number: '1.2-2')) : '—' }}</span>
+      <span class="mono num balance-cell">₹{{ line.runningBalance | number: '1.2-2' }}</span>
+    </div>
+
+    <p *ngIf="!lines.length" class="empty">Nothing posted to this account in the range shown.</p>
+
+    <div class="pager" *ngIf="totalPages > 1">
+      <span class="pager-label">Page {{ page + 1 }} of {{ totalPages }}</span>
+      <div class="pager-buttons">
+        <button type="button" class="btn btn-small" [disabled]="first" (click)="prevPage()">&larr; Prev</button>
+        <button type="button" class="btn btn-small" [disabled]="last" (click)="nextPage()">Next &rarr;</button>
+      </div>
+    </div>
+  </div>
+</div>

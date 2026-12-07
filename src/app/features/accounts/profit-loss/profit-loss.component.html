@@ -1,0 +1,81 @@
+<a routerLink="/accounts/reports" class="back-link">&larr; Reports</a>
+
+<div class="pl">
+  <div class="head-row">
+    <h1 class="title">Profit &amp; loss</h1>
+    <div class="pickers">
+      <div class="field">
+        <label for="pl-from">From</label>
+        <input id="pl-from" type="date" [(ngModel)]="fromInput" (ngModelChange)="onFiltersChanged()">
+      </div>
+      <div class="field">
+        <label for="pl-to">To</label>
+        <input id="pl-to" type="date" [(ngModel)]="toInput" (ngModelChange)="onFiltersChanged()">
+      </div>
+      <div class="field">
+        <label for="pl-business">Business</label>
+        <select id="pl-business" [(ngModel)]="business" (ngModelChange)="onFiltersChanged()">
+          <option value="">All</option>
+          <option *ngFor="let b of businesses" [value]="b.code">{{ b.label }}</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <p *ngIf="loading" class="loading">Reading the ledger&hellip;</p>
+
+  <div class="card before-opening" *ngIf="!loading && beforeOpening">
+    <div class="status-chip mono">422</div>
+    <svg width="40" height="40" viewBox="0 0 48 48" fill="none" stroke="#B23B3B" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="18"/><path
+      d="M24 15v14"/><circle cx="24" cy="33" r="0.5" fill="#B23B3B"/></svg>
+    <div class="status-title">Can&rsquo;t report this range</div>
+    <p class="status-body">{{ loadError }}</p>
+  </div>
+
+  <p *ngIf="!loading && loadError && !beforeOpening" class="fault" role="alert">
+    {{ loadError }}
+    <button type="button" class="btn btn-small" (click)="load()">Try again</button>
+  </p>
+
+  <div *ngIf="!loading && report as r" class="results">
+    <div class="period">{{ r.from }} &ndash; {{ r.to }} &middot; {{ business ? (business | titlecase) : 'all businesses' }}</div>
+
+    <div class="kpis">
+      <div class="kpi kpi-blue">
+        <div class="kpi-label">Income</div>
+        <div class="kpi-amount mono">₹{{ r.totalIncome | number: '1.2-2' }}</div>
+      </div>
+      <div class="kpi kpi-amber">
+        <div class="kpi-label">Expense</div>
+        <div class="kpi-amount mono">₹{{ r.totalExpense | number: '1.2-2' }}</div>
+      </div>
+      <div class="kpi" [class.kpi-green]="r.netProfit >= 0" [class.kpi-red]="r.netProfit < 0">
+        <div class="kpi-label">Net profit</div>
+        <div class="kpi-amount mono">{{ r.netProfit < 0 ? '−' : '' }}₹{{ (r.netProfit < 0 ? -r.netProfit : r.netProfit) | number: '1.2-2' }}</div>
+      </div>
+    </div>
+
+    <div class="card" *ngIf="bars.length">
+      <div class="card-heading">Net profit by business</div>
+      <div class="bar-row" *ngFor="let bar of bars; trackBy: trackByBusiness">
+        <div class="bar-label">{{ bar.label }}</div>
+        <div class="bar-track">
+          <div class="bar-half bar-half-neg">
+            <div class="bar-fill bar-fill-neg" *ngIf="bar.netProfit < 0" [style.width.%]="bar.share"></div>
+          </div>
+          <div class="bar-mid"></div>
+          <div class="bar-half bar-half-pos">
+            <div class="bar-fill bar-fill-pos" *ngIf="bar.netProfit >= 0" [style.width.%]="bar.share"></div>
+          </div>
+        </div>
+        <div class="bar-amount mono" [class.is-neg]="bar.netProfit < 0">
+          {{ bar.netProfit >= 0 ? '+' : '&minus;' }}₹{{ (bar.netProfit < 0 ? -bar.netProfit : bar.netProfit) | number: '1.2-2' }}
+        </div>
+      </div>
+      <p class="bar-hint" *ngIf="!business">Businesses with no activity in this range are left out rather than shown at ₹0.</p>
+    </div>
+
+    <p class="empty" *ngIf="!bars.length">No income or expense posted in this range.</p>
+  </div>
+</div>

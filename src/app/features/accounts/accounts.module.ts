@@ -2,11 +2,16 @@ import { NgModule } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterModule, Routes } from '@angular/router';
 import { SectionChromeModule } from '../shared/section-chrome.module';
-import { SectionPlaceholderComponent } from '../shared/section-placeholder/section-placeholder.component';
+import { AccountLedgerComponent } from './account-ledger/account-ledger.component';
 import { AccountsShellComponent } from './accounts-shell/accounts-shell.component';
+import { BalanceSheetComponent } from './balance-sheet/balance-sheet.component';
 import { CloseComponent } from './close/close.component';
+import { CustomerStatementComponent } from './customer-statement/customer-statement.component';
 import { DaySummaryComponent } from './day-summary/day-summary.component';
+import { DriftReportComponent } from './drift-report/drift-report.component';
 import { ExpensesComponent } from './expenses/expenses.component';
+import { ProfitLossComponent } from './profit-loss/profit-loss.component';
+import { ReportsHubComponent } from './reports-hub/reports-hub.component';
 import { TransfersComponent } from './transfers/transfers.component';
 import { UpiComponent } from './upi/upi.component';
 
@@ -35,16 +40,23 @@ const routes: Routes = [
       // right-hand panel) — the wallet-versus-portal check on artboard 12's left is
       // endpoint 4 and a separate session's work.
       { path: 'transfers', component: TransfersComponent },
+      // ⚠ No `copy` any more, for the same reason every other screen on this bar carries
+      // none: the placeholder this route stood for is gone, replaced rather than kept
+      // beside it. Endpoints 13-17 of §1.4 — a hub (artboard-less; the illustrative sketch
+      // canvas drew it first) plus four real screens. The account ledger (#15) is never
+      // its own route here — only reached by drilling into a balance-sheet row — which is
+      // why `balance-sheet/:accountCode` sits beside `balance-sheet` rather than nested
+      // under a shell of its own; both are leaves of this componentless `reports` node.
       {
         path: 'reports',
-        component: SectionPlaceholderComponent,
-        data: {
-          copy: {
-            title: 'Reports',
-            note: 'P&L and balance sheet, per FRD §8.4:245. Not drawn in v10.',
-            slated: ['P&L by business', 'Balance sheet', 'The year filter, which only these and history accept']
-          }
-        }
+        children: [
+          { path: '', component: ReportsHubComponent },
+          { path: 'balance-sheet', component: BalanceSheetComponent },
+          { path: 'balance-sheet/:accountCode', component: AccountLedgerComponent },
+          { path: 'profit-loss', component: ProfitLossComponent },
+          { path: 'customer-statement', component: CustomerStatementComponent },
+          { path: 'drift', component: DriftReportComponent }
+        ]
       }
     ]
   }
@@ -53,10 +65,16 @@ const routes: Routes = [
 @NgModule({
   imports: [SectionChromeModule, FormsModule, RouterModule.forChild(routes)],
   declarations: [
+    AccountLedgerComponent,
     AccountsShellComponent,
+    BalanceSheetComponent,
     CloseComponent,
+    CustomerStatementComponent,
     DaySummaryComponent,
+    DriftReportComponent,
     ExpensesComponent,
+    ProfitLossComponent,
+    ReportsHubComponent,
     TransfersComponent,
     UpiComponent
   ]

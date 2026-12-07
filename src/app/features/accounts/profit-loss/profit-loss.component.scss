@@ -1,0 +1,265 @@
+@use '../../shared/tokens' as t;
+
+$amber-bg:     #FFF3DF;
+$amber-border: #E3A857;
+$amber-ink:    #6E3C00;
+
+$red-bg:    #FDECEC;
+$red-ink:   #B23B3B;
+$green-ink: t.$badge-ok;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-family: t.$sans;
+  color: t.$ink;
+}
+
+.mono { font-family: t.$mono; font-variant-numeric: tabular-nums; }
+
+.back-link {
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 600;
+  color: t.$primary;
+  text-decoration: none;
+
+  &:hover { color: t.$primary-dark; }
+}
+
+.loading,
+.empty {
+  margin: 0;
+  font-size: 13px;
+  color: t.$ink-muted;
+}
+
+.fault {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 4px;
+  background: $amber-bg;
+  border: 1px solid $amber-border;
+  color: $amber-ink;
+  font-size: 13px;
+  margin: 0;
+}
+
+.btn {
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: 4px;
+  border: 1px solid t.$border;
+  background: t.$surface;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: t.$ink;
+  cursor: pointer;
+}
+
+.pl {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 900px;
+}
+
+.head-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+// The field pattern itself matches `transfers.component.scss` exactly — built against the
+// real v10 artboards, not the illustrative sketch's ad-hoc "label · value · ▾" pill.
+.pickers {
+  display: flex;
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: t.$ink-muted;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+select,
+input[type='date'] {
+  height: 46px;
+  box-sizing: border-box;
+  padding: 0 13px;
+  border: 1px solid t.$border;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 14px;
+  background: t.$surface;
+  color: t.$ink;
+}
+
+select { font-weight: 600; }
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.period {
+  font-size: 12px;
+  color: t.$ink-muted;
+}
+
+.kpis {
+  display: flex;
+  gap: 16px;
+}
+
+.kpi {
+  flex: 1;
+  background: t.$surface;
+  border: 1px solid t.$border;
+  border-radius: 8px;
+  padding: 16px 20px;
+  border-left: 4px solid t.$primary;
+}
+
+.kpi-amber { border-left-color: #7A4E07; }
+.kpi-green { border-left-color: $green-ink; }
+.kpi-red { border-left-color: $red-ink; }
+
+.kpi-label { font-size: 12px; color: t.$ink-muted; }
+.kpi-amount { font-size: 26px; font-weight: 600; margin-top: 4px; }
+
+.card {
+  background: t.$surface;
+  border: 1px solid t.$border;
+  border-radius: 8px;
+  padding: 18px 20px;
+}
+
+.card-heading {
+  font-size: 12px;
+  font-weight: 600;
+  color: t.$ink-muted;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 14px;
+}
+
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 26px;
+  margin-bottom: 10px;
+
+  &:last-child { margin-bottom: 0; }
+}
+
+.bar-label {
+  width: 84px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.bar-track {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 16px;
+  position: relative;
+}
+
+.bar-half {
+  display: flex;
+}
+
+.bar-half-neg { justify-content: flex-end; }
+
+.bar-mid {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: t.$border;
+}
+
+.bar-fill {
+  height: 16px;
+  border-radius: 4px;
+}
+
+.bar-fill-neg { background: $red-ink; border-radius: 4px 0 0 4px; }
+.bar-fill-pos { background: $green-ink; border-radius: 0 4px 4px 0; }
+
+.bar-amount {
+  width: 90px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 600;
+  color: $green-ink;
+  flex-shrink: 0;
+
+  &.is-neg { color: $red-ink; }
+}
+
+.bar-hint {
+  font-size: 11px;
+  color: t.$ink-faint;
+  margin: 10px 0 0;
+}
+
+.before-opening {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 44px 32px;
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: $red-bg;
+  color: $red-ink;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+
+.status-title {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.status-body {
+  font-size: 13px;
+  color: t.$ink-muted;
+  max-width: 480px;
+  line-height: 1.5;
+  margin: 0;
+}

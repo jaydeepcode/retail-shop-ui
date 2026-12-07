@@ -92,6 +92,8 @@ export type ErrorCode =
   | 'UNKNOWN_OPERATOR'
   | 'UNKNOWN_ROUTE'
   | 'TV_CONNECTION_NOT_FOUND'
+  /** `/reports/accounts/{accountCode}/ledger` — an unknown account code (#15). */
+  | 'ACCOUNT_NOT_FOUND'
   // 409
   | 'ILLEGAL_STATUS_TRANSITION'
   | 'FAILURE_ALREADY_RESOLVED'
@@ -120,6 +122,11 @@ export type ErrorCode =
    * staff can act on it by choosing another route, so the screen points at that control.
    */
   | 'FLOAT_ACCOUNT_NOT_DERIVABLE'
+  /**
+   * `/reports/profit-and-loss` (#13) — D does not exist yet, or `from` precedes it.
+   * `design-ledger.md` §7.3: no pre-D figure may be offered, invented or implied.
+   */
+  | 'PNL_RANGE_BEFORE_OPENING'
   // ⚠ 'REASON_REQUIRED' was removed on 2026-10-21: its one emitter was #19's void path,
   // whose mandatory reason went with the endpoint. #10's reason is optional.
   // 500

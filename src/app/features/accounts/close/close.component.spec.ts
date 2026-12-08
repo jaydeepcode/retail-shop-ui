@@ -76,6 +76,7 @@ function preview(overrides: Partial<ClosePreviewResponse> = {}): ClosePreviewRes
         accountCode: 'CASH_SAFE',
         displayName: 'Cash-Safe',
         derivedBalance: 21795,
+        faceLedger: null,
         lastClosedAt: null,
         lastReconDate: null
       }

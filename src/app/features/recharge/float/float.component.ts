@@ -4,6 +4,7 @@ import {
   AccountPreview,
   AccountResponse,
   PurchaseRequest,
+  ReconciliationRequest,
   ReconciliationResponse,
   VoucherResponse
 } from '../../accounts/model/accounts.models';
@@ -50,11 +51,24 @@ export const CASH_SAFE = 'CASH_SAFE';
  *
  * **When the portal is ahead of the books**, the fix is entering the missing top-up
  * (§8.0/§8.1's long-standing precedent) — `fixWithTopup` prefills the top-up's face field
- * with the drift and scrolls to it. **When the books are ahead of the portal**, there is no
- * backend operation that removes face value yet (verified: `ADJUST` is used exactly once,
- * as a one-time opening-balance seed) — shown as a flagged, unfixable-here state rather
- * than a button that would post something wrong. See
- * `next-session-float-two-way-correction.md`.
+ * with the drift and scrolls to it.
+ *
+ * **When the books are ahead of the portal**, `explained.reason = 'FACE_ADJUSTMENT'` (log
+ * §25, shop-backend PR #28) is the real fix — but it has to ride the SAME `closeAccount`
+ * call that discovers the drift, never a second one.
+ *
+ * ⚠ **`endpoint 4` is strictly one call per account per day** (`uk_recon_account_date`).
+ * The exact `FACE_ADJUSTMENT` amount the server will accept is `faceLedgerOf(code) −
+ * faceCounted`, computed server-side — so a screen that checked first (unexplained,
+ * committing the day's one row) and only then tried a second, explained call would get
+ * back a 409 carrying that FIRST row, silently dropping the correction. There is also no
+ * endpoint to preview `faceLedgerOf` live — until now: `AccountPreview.faceLedger` (added
+ * alongside this screen, same PR) is read on page load from `close-preview`, so the drift
+ * is known **before** the one real submission, and that submission already carries the
+ * correct `explained` block the first time. `reconPreview*` below is this pre-submit,
+ * optimistic comparison; if the preview has gone stale by submit time (a sale or top-up
+ * landed in between), the server's own exact check still refuses a wrong amount with a 422
+ * and posts nothing — safe to just retry after the preview reloads.
  */
 @Component({
   selector: 'app-float',
@@ -89,9 +103,13 @@ export class FloatComponent implements OnInit, OnDestroy {
 
   reconFaceInput = '';
   reconDateInput = todayIso();
+  /** Only asked for, and only sent, when the pre-submit preview shows books ahead. */
+  reconNoteInput = '';
   reconSubmitting = false;
   reconError = '';
   reconResult: ReconciliationResponse | null = null;
+  /** Set only once a non-replayed response confirms a `FACE_ADJUSTMENT` actually posted. */
+  reconFaceAdjustmentPosted: number | null = null;
 
   private readonly subscriptions = new Subscription();
 
@@ -199,8 +217,10 @@ export class FloatComponent implements OnInit, OnDestroy {
     this.topupError = '';
     this.topupResult = null;
     this.reconFaceInput = '';
+    this.reconNoteInput = '';
     this.reconError = '';
     this.reconResult = null;
+    this.reconFaceAdjustmentPosted = null;
   }
 
   accountName(code: string): string {
@@ -375,6 +395,60 @@ export class FloatComponent implements OnInit, OnDestroy {
   onReconFieldChanged(): void {
     this.reconError = '';
     this.reconResult = null;
+    this.reconFaceAdjustmentPosted = null;
+  }
+
+  // -- The pre-submit preview, read off close-preview's `faceLedger` -------------------
+  //
+  // ⚠ This is the ONLY way the drift can be known before the one real submission —
+  // endpoint 4 has no preview of its own, and is one call per account per day (see the
+  // class doc). If this has gone stale since page load (a sale or top-up landed since),
+  // the server's own check still refuses a mismatched `explained.amount` with a 422 and
+  // posts nothing, so acting on a stale preview here is safe, just possibly rejected.
+
+  get reconFaceLedger(): number | null {
+    return this.selectedPreview?.faceLedger ?? null;
+  }
+
+  /** Portal's typed figure minus the live face ledger, in paise — sign carries direction. */
+  get reconPreviewDriftPaise(): number | null {
+    const face = this.reconFace;
+    const ledger = this.reconFaceLedger;
+    if (face === null || ledger === null) {
+      return null;
+    }
+    return paise(face) - paise(ledger);
+  }
+
+  get reconPreviewAgrees(): boolean {
+    return this.reconPreviewDriftPaise === 0;
+  }
+
+  get reconPreviewPortalAhead(): boolean {
+    return (this.reconPreviewDriftPaise ?? 0) > 0;
+  }
+
+  /** Drives whether this submission will carry a `FACE_ADJUSTMENT` at all. */
+  get reconPreviewBooksAhead(): boolean {
+    return (this.reconPreviewDriftPaise ?? 0) < 0;
+  }
+
+  get reconPreviewDrift(): number {
+    return Math.abs(this.reconPreviewDriftPaise ?? 0) / 100;
+  }
+
+  /** `LedgerCloseService.FACE_ADJUSTMENT_NOTE_THRESHOLD` — ₹200.00, a fixed backend rule,
+   *  not an `rc_setting` (unlike the change-display threshold, §14.5) — mirrored here only
+   *  to ask for the note up front; the server enforces its own copy regardless. */
+  get reconNoteRequired(): boolean {
+    return this.reconPreviewBooksAhead && Math.abs(this.reconPreviewDriftPaise ?? 0) > 20000;
+  }
+
+  get reconSubmitLabel(): string {
+    if (this.reconSubmitting) {
+      return 'Checking…';
+    }
+    return this.reconPreviewBooksAhead ? 'Check it & post the correction' : 'Check it';
   }
 
   get canSubmitRecon(): boolean {
@@ -385,6 +459,7 @@ export class FloatComponent implements OnInit, OnDestroy {
       && this.reconFace >= 0
       && !!this.reconDateInput
       && !this.reconDateInFuture
+      && (!this.reconNoteRequired || this.reconNoteInput.trim() !== '')
     );
   }
 
@@ -401,20 +476,42 @@ export class FloatComponent implements OnInit, OnDestroy {
     // Sending anything else risks a stray unexplained variance journal; sending exactly
     // this keeps the cost-basis variance at zero so the call is purely the audit record.
     const countedAmount = this.selectedPreview?.derivedBalance ?? 0;
+    const willCorrect = this.reconPreviewBooksAhead;
+    const correctionAmount = willCorrect ? this.reconPreviewDrift : null;
+
+    const request: ReconciliationRequest = {
+      reconDate: this.reconDateInput,
+      countedAmount,
+      faceCounted: face
+    };
+    if (willCorrect && correctionAmount !== null) {
+      request.explained = {
+        direction: 'OUT',
+        reason: 'FACE_ADJUSTMENT',
+        amount: correctionAmount
+      };
+      if (this.reconNoteInput.trim() !== '') {
+        request.note = this.reconNoteInput.trim();
+      }
+    }
+
     this.subscriptions.add(
       this.api
-        .closeAccount(this.selectedFloat, {
-          reconDate: this.reconDateInput,
-          countedAmount,
-          faceCounted: face
-        })
+        .closeAccount(this.selectedFloat, request)
         .subscribe({
-          next: (response) => this.reconPosted(response),
+          next: (response) => this.reconPosted(response, correctionAmount),
           error: (error) => {
             this.reconSubmitting = false;
             const replayed = asReplayedAccountClose(error);
             if (replayed) {
-              this.reconPosted(replayed);
+              // ⚠ A second call for a day already closed WITHOUT this correction can
+              // never add one — it just gets that first row back. Say so rather than
+              // rendering the replayed row as if the correction had posted.
+              this.reconError = correctionAmount !== null
+                ? 'Already checked today, without this correction — a second call today '
+                  + "can't add it. Showing today's original check below."
+                : '';
+              this.reconPosted(replayed, null);
               return;
             }
             this.reconError = errorSentence(error);
@@ -423,13 +520,17 @@ export class FloatComponent implements OnInit, OnDestroy {
     );
   }
 
-  private reconPosted(response: ReconciliationResponse): void {
+  private reconPosted(response: ReconciliationResponse, correctionAmount: number | null): void {
     this.reconSubmitting = false;
     this.reconResult = response;
+    this.reconFaceAdjustmentPosted = correctionAmount;
     this.loadPreview();
   }
 
-  /** Portal's figure minus the books' face ledger, in paise — the sign carries the direction. */
+  /** Portal's figure minus the books' face ledger, in paise, AS RECORDED ON THE ROW —
+   *  this is the pre-correction figure even when a `FACE_ADJUSTMENT` posted alongside it
+   *  (the row is saved before the correction's own movement), so it still correctly
+   *  states what the check found; `reconFaceAdjustmentPosted` says what was done about it. */
   get reconDriftPaise(): number | null {
     const result = this.reconResult;
     if (!result || result.faceCounted == null || result.faceLedger == null) {
@@ -447,7 +548,8 @@ export class FloatComponent implements OnInit, OnDestroy {
     return (this.reconDriftPaise ?? 0) > 0;
   }
 
-  /** The books show more face than the portal — no backend fix exists for this direction yet. */
+  /** The books show more face than the portal — see `reconFaceAdjustmentPosted` for whether
+   *  this same call also corrected it. */
   get reconBooksAhead(): boolean {
     return (this.reconDriftPaise ?? 0) < 0;
   }

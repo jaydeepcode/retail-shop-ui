@@ -218,6 +218,32 @@
           </p>
         </div>
 
+        <div class="recon-preview" *ngIf="reconFace !== null && reconFaceLedger !== null" role="status">
+          <p class="done-line" *ngIf="reconPreviewAgrees">
+            Agrees with the books.
+          </p>
+          <p class="done-line done-line-bad" *ngIf="reconPreviewPortalAhead">
+            Portal is ahead by ₹{{ reconPreviewDrift | number: '1.2-2' }} — checking will
+            record this; the fix is entering the missing top-up afterward.
+          </p>
+          <p class="done-line done-line-bad" *ngIf="reconPreviewBooksAhead">
+            Books are ahead by ₹{{ reconPreviewDrift | number: '1.2-2' }} — checking will
+            also post the correction for exactly this amount, in the same call.
+          </p>
+        </div>
+
+        <div class="field" *ngIf="reconPreviewBooksAhead">
+          <label for="recon-note">Note{{ reconNoteRequired ? '' : ' (optional)' }}</label>
+          <input id="recon-note" type="text" autocomplete="off"
+                 [(ngModel)]="reconNoteInput" (ngModelChange)="onReconFieldChanged()">
+          <p class="field-hint" *ngIf="!reconNoteRequired">
+            Optional at ₹{{ reconPreviewDrift | number: '1.2-2' }} — at or under ₹200.
+          </p>
+          <p class="field-hint field-hint-bad" *ngIf="reconNoteRequired && !reconNoteInput.trim()" role="alert">
+            Required above ₹200 — explain the ₹{{ reconPreviewDrift | number: '1.2-2' }} correction.
+          </p>
+        </div>
+
         <div class="field">
           <label for="recon-date">Checked on</label>
           <input id="recon-date" type="date" [(ngModel)]="reconDateInput" (ngModelChange)="onReconFieldChanged()">
@@ -229,7 +255,7 @@
         <p class="fault" *ngIf="reconError" role="alert">{{ reconError }}</p>
 
         <button type="button" class="btn btn-primary" [disabled]="!canSubmitRecon" (click)="submitRecon()">
-          {{ reconSubmitting ? 'Checking…' : 'Check it' }}
+          {{ reconSubmitLabel }}
         </button>
         <p class="submit-hint">
           Once a day per wallet — checking again today shows the same result rather than
@@ -253,11 +279,16 @@
             </button>
           </ng-container>
 
-          <p class="done-line done-line-bad" *ngIf="reconBooksAhead">
-            Books are ahead by ₹{{ reconDrift | number: '1.2-2' }} — there is no fix for this
-            direction here yet (see next-session-float-two-way-correction.md). Flagging it
-            rather than offering a button that would post the wrong thing.
-          </p>
+          <ng-container *ngIf="reconBooksAhead">
+            <p class="done-line" [class.done-line-bad]="reconFaceAdjustmentPosted === null">
+              Books were ahead by ₹{{ reconDrift | number: '1.2-2' }}<ng-container
+                *ngIf="reconFaceAdjustmentPosted !== null"> — corrected, posted as a face
+                adjustment in the same check.</ng-container>
+            </p>
+            <p class="done-line done-line-bad" *ngIf="reconFaceAdjustmentPosted === null">
+              No correction was posted with this check.
+            </p>
+          </ng-container>
         </div>
       </section>
     </section>

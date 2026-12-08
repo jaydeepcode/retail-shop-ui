@@ -77,6 +77,7 @@ function accountPreview(overrides: Partial<AccountPreview>): AccountPreview {
     accountCode: 'X',
     displayName: 'X',
     derivedBalance: 0,
+    faceLedger: null,
     lastClosedAt: null,
     lastReconDate: null,
     ...overrides
@@ -333,16 +334,106 @@ describe('FloatComponent', () => {
     expect(float.topupAmountInput).toBe('60');
   });
 
-  it('flags "books ahead" with no fix offered', () => {
-    open();
+  it('flags "books ahead" after the fact with no correction attempted, when the preview '
+      + "didn't know the drift in advance", () => {
+    open(); // default preview: FLOAT_ARTL.faceLedger is unknown (null)
     float.reconFaceInput = '2,000';
     float.submitRecon();
-    http.expectOne(`${base}/accounts/FLOAT_ARTL/reconciliations`)
-      .flush(reconciliation({ faceCounted: 2000, faceLedger: 2060 }), { status: 201, statusText: 'Created' });
+
+    const request = http.expectOne(`${base}/accounts/FLOAT_ARTL/reconciliations`);
+    expect(request.request.body.explained).toBeUndefined();
+    request.flush(reconciliation({ faceCounted: 2000, faceLedger: 2060 }), { status: 201, statusText: 'Created' });
     http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
 
     expect(float.reconBooksAhead).toBe(true);
     expect(float.reconPortalAhead).toBe(false);
+    expect(float.reconFaceAdjustmentPosted).toBeNull();
+  });
+
+  // -- "Books ahead", known from the preview — the FACE_ADJUSTMENT path (log §25) ----------
+
+  function openWithKnownFaceLedger(faceLedger: number): void {
+    open(accountsResponse(), previewResponse([
+      accountPreview({
+        accountCode: 'FLOAT_ARTL', displayName: 'Airtel Float', derivedBalance: 2000, faceLedger
+      }),
+      accountPreview({ accountCode: 'FLOAT_RJIO', displayName: 'Jio Float', derivedBalance: 0 }),
+      accountPreview({ accountCode: 'FLOAT_VI', displayName: 'Vi Float', derivedBalance: 0 }),
+      accountPreview({ accountCode: 'FLOAT_A1TOPUP', displayName: 'A1Topup Float', derivedBalance: 5000 })
+    ]));
+  }
+
+  it('shows the books-ahead drift BEFORE submitting, from the preview\'s faceLedger alone', () => {
+    openWithKnownFaceLedger(2060);
+    float.reconFaceInput = '2,000';
+
+    expect(float.reconPreviewBooksAhead).toBe(true);
+    expect(float.reconPreviewDrift).toBe(60);
+    expect(float.reconNoteRequired).toBe(false);
+    expect(float.reconSubmitLabel).toBe('Check it & post the correction');
+  });
+
+  it('posts explained.reason=FACE_ADJUSTMENT, direction OUT, in the SAME call that '
+      + 'records the check — at or under ₹200, with no note required', () => {
+    openWithKnownFaceLedger(2060);
+    float.reconFaceInput = '2,000';
+    float.reconDateInput = '2026-12-07';
+
+    expect(float.canSubmitRecon).toBe(true);
+
+    float.submitRecon();
+    const request = http.expectOne(`${base}/accounts/FLOAT_ARTL/reconciliations`);
+    expect(request.request.body).toEqual({
+      reconDate: '2026-12-07',
+      countedAmount: 2000,
+      faceCounted: 2000,
+      explained: { direction: 'OUT', reason: 'FACE_ADJUSTMENT', amount: 60 }
+    });
+    request.flush(reconciliation({ faceCounted: 2000, faceLedger: 2060 }), { status: 201, statusText: 'Created' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+
+    expect(float.reconBooksAhead).toBe(true);
+    expect(float.reconFaceAdjustmentPosted).toBe(60);
+  });
+
+  it('refuses to submit a correction over ₹200 without a note, then sends it once one is typed', () => {
+    openWithKnownFaceLedger(2500);
+    float.reconFaceInput = '2,000'; // drift = 500, over the ₹200 threshold
+    float.reconDateInput = '2026-12-07';
+
+    expect(float.reconNoteRequired).toBe(true);
+    expect(float.canSubmitRecon).toBe(false);
+
+    float.reconNoteInput = 'Portal double-counted a reversal';
+    expect(float.canSubmitRecon).toBe(true);
+
+    float.submitRecon();
+    const request = http.expectOne(`${base}/accounts/FLOAT_ARTL/reconciliations`);
+    expect(request.request.body).toEqual({
+      reconDate: '2026-12-07',
+      countedAmount: 2000,
+      faceCounted: 2000,
+      explained: { direction: 'OUT', reason: 'FACE_ADJUSTMENT', amount: 500 },
+      note: 'Portal double-counted a reversal'
+    });
+    request.flush(reconciliation({ faceCounted: 2000, faceLedger: 2500 }), { status: 201, statusText: 'Created' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+
+    expect(float.reconFaceAdjustmentPosted).toBe(500);
+  });
+
+  it('⚠ a 409 on an attempted correction carries the ORIGINAL, unexplained row — and says '
+      + "so, rather than rendering it as if the correction had posted", () => {
+    openWithKnownFaceLedger(2060);
+    float.reconFaceInput = '2,000';
+    float.submitRecon();
+
+    http.expectOne(`${base}/accounts/FLOAT_ARTL/reconciliations`)
+      .flush(reconciliation({ faceCounted: 2060, faceLedger: 2060 }), { status: 409, statusText: 'Conflict' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+
+    expect(float.reconError).not.toBe('');
+    expect(float.reconFaceAdjustmentPosted).toBeNull();
   });
 
   it('treats a 409 on the check as the already-recorded answer, same as a fresh one', () => {

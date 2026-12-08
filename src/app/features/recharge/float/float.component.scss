@@ -317,6 +317,18 @@ input[type='date'] {
   border: 1px solid $ok-border;
 }
 
+// The pre-submit preview (`reconFaceLedger` read off close-preview) — a lighter box than
+// `.done`, since nothing has been posted yet; it is a forecast of what submitting will do.
+.recon-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: 5px;
+  background: t.$surface-sunk;
+  border: 1px dashed t.$border;
+}
+
 .done-head {
   font-size: 14px;
   font-weight: 600;

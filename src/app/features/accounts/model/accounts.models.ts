@@ -65,7 +65,20 @@ export interface MemberPreview {
 export interface AccountPreview {
   accountCode: string;
   displayName: string;
+  /** The cost-side GL balance — never what a float's face comparison runs against. */
   derivedBalance: number;
+  /**
+   * A float's face-side figure, `SUM(FACE_DELTA)` — `null` for a non-float account.
+   *
+   * ⚠ Read live, before any close call, specifically so a screen can show the portal-vs-books
+   * drift *before* committing to it: endpoint 4 is strictly one call per account per day, and
+   * a `FACE_ADJUSTMENT` has to be sent in that same call (its `explained.amount` must equal
+   * the server's `faceLedgerOf(code) − faceCounted` exactly). Without this field, there is no
+   * way to learn that figure ahead of the one real submission — a screen that posted an
+   * unexplained check first and only then tried a second, explained call would just get the
+   * first call's row back on a 409, silently dropping the correction (`ClosePreviewResponse.java`).
+   */
+  faceLedger: number | null;
   lastClosedAt: string | null;
   lastReconDate: string | null;
 }
@@ -89,17 +102,26 @@ export type VarianceDirection = 'IN' | 'OUT';
  * unexplained — always, and with no threshold — and are reached by omitting this block,
  * never by naming them.
  *
- * `reason` is `RATE_CORRECTION` only, on a float through endpoint 4, and so is never sent
- * from this screen; the field is here because the server refuses a block carrying both.
+ * `reason` is `RATE_CORRECTION` or `FACE_ADJUSTMENT`, both float-only, through endpoint 4;
+ * the field is here because the server refuses a block carrying both `accountCode` and
+ * `reason`.
+ *
+ * ⚠ **`FACE_ADJUSTMENT` is validated against the FACE-side variance, never the cost-side
+ * one `RATE_CORRECTION` and the unexplained path use.** `amount` must equal
+ * `faceLedgerOf(code) − faceCounted` exactly, `direction` must be `OUT` (it only ever
+ * *removes* face — the opposite direction is "enter a top-up," endpoint 19, refused here),
+ * and above ₹200 the request needs a non-blank `note` (`LedgerCloseService.postFaceAdjustment`,
+ * log §25).
  */
 export interface ExplainedVariance {
   direction: VarianceDirection;
   accountCode?: string;
-  reason?: 'RATE_CORRECTION';
+  reason?: 'RATE_CORRECTION' | 'FACE_ADJUSTMENT';
   /**
    * Must equal the whole variance exactly, and positive — the direction carries the sign.
    * A partial explanation is refused rather than split, so the remainder can never land in
-   * `EXP_CASH_SHORT` unnoticed (`LedgerCloseService.resolveExplanation`).
+   * `EXP_CASH_SHORT` unnoticed (`LedgerCloseService.resolveExplanation`) — and the same
+   * exactness applies to `FACE_ADJUSTMENT` against the face-side variance instead.
    */
   amount: number;
 }

@@ -391,6 +391,18 @@ export interface PurchaseRequest {
   narration?: string;
 }
 
+/**
+ * `GET /vouchers/purchases/expected-cost` — a read-only preview, never enforced. `ratePct`
+ * and `expectedCostPaid` are `null` together whenever there's nothing to compare against:
+ * no single operator on the float (e.g. `FLOAT_A1TOPUP`), or no rate on file for it.
+ */
+export interface ExpectedCostPaid {
+  floatAccountCode: string;
+  operatorCode: string | null;
+  ratePct: number | null;
+  expectedCostPaid: number | null;
+}
+
 // ---------------------------------------------------------------------------
 // The shared voucher response — endpoints 7, 8, 9 and 19
 // ---------------------------------------------------------------------------

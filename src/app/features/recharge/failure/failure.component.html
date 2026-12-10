@@ -319,7 +319,7 @@
         <ul>
           <li *ngFor="let sibling of payment.recharges">
             <span class="mono">{{ sibling.number }}</span>
-            <span>{{ sibling.operatorName }} ₹{{ sibling.amount }}</span>
+            <span>{{ sibling.operatorName }} ₹{{ sibling.amount | number: '1.2-2' }}</span>
             <span class="siblings-status">{{ sibling.status === 'COMPLETED' ? 'done'
               : sibling.status === 'FAILED' ? 'failed'
               : sibling.status === 'VOIDED' ? 'voided' : 'waiting' }}</span>

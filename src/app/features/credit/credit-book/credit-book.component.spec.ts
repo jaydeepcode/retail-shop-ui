@@ -437,7 +437,7 @@ describe('CreditBookComponent', () => {
   /** `runningBalance` is the one signed figure, and negative means owed. */
   it('reads the signed running balance the right way round', () => {
     load([row()]);
-    expect(book.balanceWord(-2049)).toBe('₹2049.00 owed');
+    expect(book.balanceWord(-2049)).toBe('₹2,049.00 owed');
     expect(book.balanceWord(80)).toBe('₹80.00 in hand');
     expect(book.balanceWord(0)).toBe('clear');
   });

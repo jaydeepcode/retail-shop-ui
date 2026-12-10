@@ -6,6 +6,7 @@ import {
   AccountResponse,
   ClosePreviewResponse,
   ContraRequest,
+  ExpectedCostPaid,
   PaymentRequest,
   PoolCloseRequest,
   PoolCloseResponse,
@@ -170,6 +171,21 @@ export class AccountsApiService {
     return this.http.post<VoucherResponse>(`${this.vouchersBase}/purchases`, request, {
       headers: { 'Idempotency-Key': idempotencyKey }
     });
+  }
+
+  /**
+   * A read-only preview of what `costPaid` should be for a given `amount` on this float —
+   * never enforced, only shown, so a screen can pre-fill the figure before a top-up is
+   * posted. `asOf` omitted means today, decided server-side.
+   */
+  expectedCostPaid(floatAccountCode: string, amount: number, asOf?: string): Observable<ExpectedCostPaid> {
+    let params = new HttpParams()
+      .set('floatAccountCode', floatAccountCode)
+      .set('amount', amount.toFixed(2));
+    if (asOf) {
+      params = params.set('asOf', asOf);
+    }
+    return this.http.get<ExpectedCostPaid>(`${this.vouchersBase}/purchases/expected-cost`, { params });
   }
 }
 

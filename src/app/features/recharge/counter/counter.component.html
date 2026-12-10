@@ -148,7 +148,7 @@
                   </div>
                   <span *ngIf="connectionHint?.known" class="chosen-last">
                     Last recharge {{ connectionHint?.lastRechargeAt | date: 'd MMM' }} ·
-                    ₹{{ connectionHint?.lastAmount }}
+                    ₹{{ connectionHint?.lastAmount | number: '1.2-2' }}
                   </span>
                 </div>
                 <span *ngIf="editingConnection" class="badge-editing">EDITING</span>
@@ -360,8 +360,8 @@
               </span>
             </span>
             <span class="basket-money">
-              <span class="mono basket-amount">₹{{ item.amount }}</span>
-              <span *ngIf="item.surcharge" class="mono basket-surcharge">+ ₹{{ item.surcharge }} ours</span>
+              <span class="mono basket-amount">₹{{ item.amount | number: '1.2-2' }}</span>
+              <span *ngIf="item.surcharge" class="mono basket-surcharge">+ ₹{{ item.surcharge | number: '1.2-2' }} ours</span>
             </span>
             <button type="button" class="basket-remove"
                     [attr.aria-label]="'Remove the ' + item.operatorName + ' recharge for ' + item.number + ' from the basket'"
@@ -435,14 +435,14 @@
           </p>
           <p class="held-what">
             <span class="held-operator">{{ recharge.operatorName }}</span>
-            <span class="mono held-amount">₹{{ recharge.amount }}</span>
-            <span *ngIf="recharge.surcharge" class="held-surcharge mono">+ ₹{{ recharge.surcharge }} ours</span>
+            <span class="mono held-amount">₹{{ recharge.amount | number: '1.2-2' }}</span>
+            <span *ngIf="recharge.surcharge" class="held-surcharge mono">+ ₹{{ recharge.surcharge | number: '1.2-2' }} ours</span>
           </p>
         </div>
         <div class="held-rule" aria-hidden="true"></div>
         <div class="held-aside">
           <p *ngIf="cashTaken !== null">
-            Paid <b class="mono">₹{{ cashTaken }}</b> cash —
+            Paid <b class="mono">₹{{ cashTaken | number: '1.2-2' }}</b> cash —
             <ng-container *ngIf="changeToShow !== null">hand back
               <b class="mono">₹{{ changeToShow | number: '1.2-2' }}</b></ng-container>
             <ng-container *ngIf="changeToShow === null">nothing to hand back</ng-container>

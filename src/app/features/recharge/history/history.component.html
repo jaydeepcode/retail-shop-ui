@@ -96,7 +96,7 @@
             <span class="mono did" [class.struck]="row.status === 'VOIDED'"><span
               [attr.aria-label]="row.number"><span
               *ngFor="let group of row.number | numberGroups: row.serviceType"
-              class="digit-group">{{ group }}</span></span> · {{ row.operatorName }} ₹{{ row.amount }}</span>
+              class="digit-group">{{ group }}</span></span> · {{ row.operatorName }} ₹{{ row.amount | number: '1.2-2' }}</span>
             <span class="did-sub">
               via {{ row.routeName }}<span *ngIf="!row.routeConfirmed"> — not confirmed yet</span>
             </span>

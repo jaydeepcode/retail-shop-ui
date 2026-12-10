@@ -19,6 +19,9 @@ import {
   MarkFailedRequest,
   NumberHintResponse,
   PageResponse,
+  RateCorrectionRequest,
+  RateCorrectionResponse,
+  RateResponse,
   RechargeResponse,
   RechargeWorkItemResponse,
   RefundRechargeRequest,
@@ -28,6 +31,8 @@ import {
   RetryRechargeResponse,
   ServiceType,
   SettleBasketRequest,
+  SupersedeRateRequest,
+  SupersedeRateResponse,
   TransactionResponse,
   TvConnectionResponse
 } from '../model/recharge.models';
@@ -327,5 +332,39 @@ export class RechargeApiService {
   daySummary(date?: string): Observable<DaySummaryResponse> {
     const params = date ? new HttpParams().set('date', date) : undefined;
     return this.http.get<DaySummaryResponse>(`${this.base}/day-summary`, { params });
+  }
+
+  // -- 20. Rate admin -------------------------------------------------------
+
+  /** Every rate, open and closed, so the screen can show history (artboard 15). */
+  rates(operatorCode?: string, routeCode?: string): Observable<RateResponse[]> {
+    let params = new HttpParams();
+    if (operatorCode) {
+      params = params.set('operatorCode', operatorCode);
+    }
+    if (routeCode) {
+      params = params.set('routeCode', routeCode);
+    }
+    return this.http.get<RateResponse[]>(`${this.base}/rates`, { params });
+  }
+
+  /**
+   * Close `rateId` and open its successor, as one unit. 422 `OWNER_APPROVAL_REQUIRED`
+   * for anything but the owner's own login; 422 `LEDGER_POSTING_REFUSED` for a close the
+   * server's own rules refuse (already closed, backdated, or before the row's own
+   * `EFFECTIVE_FROM`).
+   */
+  supersedeRate(rateId: number, request: SupersedeRateRequest): Observable<SupersedeRateResponse> {
+    return this.http.post<SupersedeRateResponse>(`${this.base}/rates/${rateId}/supersede`, request);
+  }
+
+  /**
+   * Post the aggregate correction for a now-superseded rate. Only offered by the screen
+   * on a row where `correctable && supersededBy != null && correctionVoucherId == null`
+   * — 422 `OWNER_APPROVAL_REQUIRED`/`LEDGER_POSTING_REFUSED` are the server's own fallback
+   * for anything that reaches it anyway.
+   */
+  correctRate(rateId: number, request: RateCorrectionRequest): Observable<RateCorrectionResponse> {
+    return this.http.post<RateCorrectionResponse>(`${this.base}/rates/${rateId}/corrections`, request);
   }
 }

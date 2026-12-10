@@ -1,0 +1,242 @@
+<!-- Artboard `Rates.dc.html` (15), whole. A rate is never edited — every write here is
+     "close this row, open its successor" as one call. -->
+
+<p *ngIf="loadError" class="fault" role="alert">
+  {{ loadError }}
+  <button type="button" class="btn btn-small" (click)="load()">Try again</button>
+</p>
+
+<p *ngIf="loading" class="loading">Reading the rates…</p>
+
+<div *ngIf="!loading && !loadError" class="rates-screen">
+
+  <div class="toolbar">
+    <label for="rt-operator">Operator</label>
+    <select id="rt-operator" [(ngModel)]="operatorFilter">
+      <option value="">All</option>
+      <option *ngFor="let code of availableOperators" [value]="code">{{ operatorNameOf(code) }}</option>
+    </select>
+
+    <label for="rt-route">Route</label>
+    <select id="rt-route" [(ngModel)]="routeFilter">
+      <option value="">All</option>
+      <option *ngFor="let code of availableRoutes" [value]="code">{{ routeNameOf(code) }}</option>
+    </select>
+
+    <label for="rt-status">Status</label>
+    <select id="rt-status" [ngModel]="statusFilter" (ngModelChange)="chooseStatus($event)">
+      <option value="ALL">All</option>
+      <option value="OPEN">Open only</option>
+      <option value="CLOSED">Closed</option>
+    </select>
+
+    <div class="toolbar-grow"></div>
+    <span class="toolbar-note">
+      Sorted by route, then operator. A rate is never edited — closing a row and opening
+      its successor is the only way one changes.
+    </span>
+  </div>
+
+  <div class="rates-card">
+    <div class="rates-scroll">
+      <table class="table">
+        <caption class="visually-hidden">Commission rates, open and closed</caption>
+        <thead>
+          <tr>
+            <th scope="col">Operator</th>
+            <th scope="col">Route</th>
+            <th scope="col">Plan tier</th>
+            <th scope="col">Band</th>
+            <th scope="col" class="rate-col-rate">Rate</th>
+            <th scope="col">Effective</th>
+            <th scope="col">Note</th>
+            <th scope="col" class="rate-col-action"></th>
+          </tr>
+        </thead>
+        <tbody>
+
+          <ng-container *ngIf="flaggedRates.length">
+            <tr class="group-row group-row-flagged">
+              <td colspan="8">Needs the owner's confirmation — {{ flaggedRates.length }}
+                {{ flaggedRates.length === 1 ? 'rate' : 'rates' }}</td>
+            </tr>
+            <ng-container *ngFor="let rate of flaggedRates; trackBy: trackByRateId"
+                          [ngTemplateOutlet]="rateRow" [ngTemplateOutletContext]="{ rate: rate, flagged: true }">
+            </ng-container>
+          </ng-container>
+
+          <ng-container *ngIf="confirmedRates.length">
+            <tr class="group-row">
+              <td colspan="8">Confirmed</td>
+            </tr>
+            <ng-container *ngFor="let rate of confirmedRates; trackBy: trackByRateId"
+                          [ngTemplateOutlet]="rateRow" [ngTemplateOutletContext]="{ rate: rate, flagged: false }">
+            </ng-container>
+          </ng-container>
+
+          <tr *ngIf="!totalVisibleCount">
+            <td colspan="8" class="rates-none">Nothing matches that filter.</td>
+          </tr>
+
+        </tbody>
+      </table>
+    </div>
+
+    <div class="rates-footer">
+      <div>
+        <span class="rates-footer-label">Showing</span>
+        <span class="mono rates-footer-figure">{{ totalVisibleCount }}
+          {{ totalVisibleCount === 1 ? 'row' : 'rows' }}</span>
+      </div>
+      <div class="rates-footer-grow"></div>
+      <span class="rates-footer-note">
+        No lock icon here on purpose — every login sees these controls; the server is
+        what tells staff apart from the owner.
+      </span>
+    </div>
+  </div>
+
+</div>
+
+<!-- One row template, used for both groups, so a row looks identical whichever group it
+     sits in and the two lists above stay in sync by construction. -->
+<ng-template #rateRow let-rate="rate" let-flagged="flagged">
+  <tr class="rate-row" [class.rate-row-flagged]="flagged" [class.rate-row-closed]="rate.effectiveTo">
+    <td class="mono rate-operator">{{ rate.operatorCode }}</td>
+    <td class="mono">{{ rate.routeCode }}</td>
+
+    <ng-container *ngIf="!isSuperseding(rate) && !isCorrecting(rate)">
+      <td>{{ rate.planTier }}</td>
+      <td class="rate-band">{{ bandLabel(rate) }}</td>
+      <td class="rate-pct">
+        <span class="mono">{{ rate.ratePct | number: '1.2-2' }}%</span>
+      </td>
+      <td class="rate-effective">
+        {{ rate.effectiveFrom | date: 'd MMM y' }} &rarr;
+        {{ rate.effectiveTo ? (rate.effectiveTo | date: 'd MMM y') : 'open' }}
+      </td>
+      <td class="rate-note">
+        <span class="note-text" [attr.title]="rate.note">{{ rate.note || '—' }}</span>
+      </td>
+      <td class="rate-action">
+
+        <button type="button" class="btn btn-small" *ngIf="canSupersede(rate)"
+                (click)="startSupersede(rate)">Supersede</button>
+
+        <ng-container *ngIf="!canSupersede(rate)">
+          <button type="button" class="btn btn-small btn-correct" *ngIf="canCorrect(rate)"
+                  (click)="startCorrect(rate)">Correct&hellip;</button>
+          <div class="rate-action-hint" *ngIf="canCorrect(rate)">correctable: true — not yet posted</div>
+
+          <span class="rate-action-quiet" *ngIf="!rate.correctable && rate.correctionVoucherId === null">
+            Nothing to correct — margin is checked fresh at top-up time.
+          </span>
+
+          <ng-container *ngIf="rate.correctionVoucherId !== null">
+            <span class="badge badge-corrected">CORRECTED</span>
+            <div class="rate-action-hint" *ngIf="justPostedCorrection(rate) as posted">
+              Dr {{ posted.debitAccountCode }} &middot; Cr {{ posted.creditAccountCode }}
+              &middot; &#8377;{{ posted.amount | number: '1.2-2' }} &middot;
+              posted {{ posted.asOfDate | date: 'd MMM y' }}
+            </div>
+            <div class="rate-action-hint" *ngIf="!justPostedCorrection(rate)">
+              &#8377;{{ rate.correctionAmount | number: '1.2-2' }} &middot;
+              posted {{ rate.correctionAsOfDate | date: 'd MMM y' }}
+            </div>
+          </ng-container>
+        </ng-container>
+
+      </td>
+    </ng-container>
+
+    <!-- Supersede, expanded in place — "two boxes and an arrow", per the artboard. -->
+    <td colspan="6" class="rate-expanded" *ngIf="isSuperseding(rate)">
+      <div class="supersede-panel">
+        <div class="panel-label">Close this rate and open its successor — not an edit</div>
+        <div class="supersede-boxes">
+          <div class="box box-closing">
+            <div class="box-label">Closing</div>
+            <div class="mono box-pct">{{ rate.ratePct | number: '1.2-2' }}%</div>
+            <div class="box-sub">
+              {{ rate.operatorCode }} &middot; {{ rate.routeCode }} &middot;
+              {{ rate.planTier }}, since {{ rate.effectiveFrom | date: 'd MMM y' }}
+            </div>
+            <div class="field">
+              <label [for]="'close-date-' + rate.rateId">Close date</label>
+              <input [id]="'close-date-' + rate.rateId" type="date" [min]="today"
+                     [(ngModel)]="supersedeCloseDateInput">
+              <div class="field-hint">Today or later — never before this row's own start</div>
+            </div>
+          </div>
+          <div class="box-arrow">&rarr;</div>
+          <div class="box box-opening">
+            <div class="box-label">Opening — the same date</div>
+            <div class="pct-field">
+              <input type="text" inputmode="decimal" class="mono pct-input" autocomplete="off"
+                     aria-label="New rate percentage" [(ngModel)]="supersedeNewRatePctInput">
+              <span class="mono pct-sign">%</span>
+            </div>
+            <p class="field-hint field-hint-bad" *ngIf="supersedeNewRatePctIsUnreadable" role="alert">
+              A percentage from 0 up to (not including) 100, at most six decimals.
+            </p>
+            <div class="field">
+              <label [for]="'close-note-' + rate.rateId">Note (optional) — becomes this row's stored note</label>
+              <input [id]="'close-note-' + rate.rateId" type="text" autocomplete="off"
+                     [(ngModel)]="supersedeNoteInput">
+            </div>
+          </div>
+        </div>
+        <div class="panel-note">
+          {{ rate.operatorCode }}/{{ rate.routeCode }}'s {{ rate.ratePct | number: '1.2-2' }}%
+          above never changes. The date typed is both this row's last day and the
+          successor's first — closing and opening the SAME date, not the day after; the
+          lookup is half-open, so there is no gap and no overlap.
+        </div>
+        <p class="fault" *ngIf="supersedeError" role="alert">{{ supersedeError }}</p>
+        <div class="panel-actions">
+          <button type="button" class="btn btn-primary" [disabled]="!canSubmitSupersede"
+                  (click)="submitSupersede(rate)">
+            {{ supersedeSubmitting ? 'Closing…' : 'Close & open new rate' }}
+          </button>
+          <button type="button" class="btn btn-small" [disabled]="supersedeSubmitting"
+                  (click)="closeSupersedePanel()">Cancel</button>
+        </div>
+      </div>
+    </td>
+
+    <!-- Correct, expanded in place. -->
+    <td colspan="6" class="rate-expanded" *ngIf="isCorrecting(rate)">
+      <div class="correct-panel">
+        <div class="panel-label">Post the correction for this closed rate</div>
+        <div class="panel-note">
+          Posts the aggregate difference between {{ rate.ratePct | number: '1.2-2' }}% and
+          its successor's rate, over the interval this row was actually live — the posted
+          amount and direction come back from the result, never computed here.
+        </div>
+        <div class="field">
+          <label [for]="'correct-date-' + rate.rateId">When the true rate was learned</label>
+          <input [id]="'correct-date-' + rate.rateId" type="date" [max]="today"
+                 [(ngModel)]="correctAsOfDateInput">
+          <div class="field-hint field-hint-bad" *ngIf="correctAsOfDateInFuture" role="alert">
+            Not ahead of today.
+          </div>
+        </div>
+        <div class="field">
+          <label [for]="'correct-note-' + rate.rateId">Note — why the rate was wrong</label>
+          <input [id]="'correct-note-' + rate.rateId" type="text" autocomplete="off"
+                 [(ngModel)]="correctNoteInput">
+        </div>
+        <p class="fault" *ngIf="correctError" role="alert">{{ correctError }}</p>
+        <div class="panel-actions">
+          <button type="button" class="btn btn-correct-primary" [disabled]="!canSubmitCorrect"
+                  (click)="submitCorrect(rate)">
+            {{ correctSubmitting ? 'Posting…' : 'Post correction' }}
+          </button>
+          <button type="button" class="btn btn-small" [disabled]="correctSubmitting"
+                  (click)="closeCorrectPanel()">Cancel</button>
+        </div>
+      </div>
+    </td>
+
+  </tr>
+</ng-template>

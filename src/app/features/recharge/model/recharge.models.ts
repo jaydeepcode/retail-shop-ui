@@ -94,6 +94,8 @@ export type ErrorCode =
   | 'TV_CONNECTION_NOT_FOUND'
   /** `/reports/accounts/{accountCode}/ledger` — an unknown account code (#15). */
   | 'ACCOUNT_NOT_FOUND'
+  /** No such `acc_commission_rate` row — the rate-admin screen's `{rateId}` path (#20). */
+  | 'RATE_NOT_FOUND'
   // 409
   | 'ILLEGAL_STATUS_TRANSITION'
   | 'FAILURE_ALREADY_RESOLVED'
@@ -127,6 +129,16 @@ export type ErrorCode =
    * `design-ledger.md` §7.3: no pre-D figure may be offered, invented or implied.
    */
   | 'PNL_RANGE_BEFORE_OPENING'
+  /** Supersede or correct, from anything but the owner's own login (#20). */
+  | 'OWNER_APPROVAL_REQUIRED'
+  /**
+   * A rate supersede/correction the server refuses — already closed, backdated, before
+   * the row's own `EFFECTIVE_FROM`, not yet superseded, a `BONUS_TOPUP` wallet, or no
+   * `SALE` movement recorded under it at all (#20). One code for every such refusal
+   * (`ErrorCode.java`'s own comment: "not one per refusal and not twenty"); the server's
+   * own `message` names which.
+   */
+  | 'LEDGER_POSTING_REFUSED'
   // ⚠ 'REASON_REQUIRED' was removed on 2026-10-21: its one emitter was #19's void path,
   // whose mandatory reason went with the endpoint. #10's reason is optional.
   // 500
@@ -564,6 +576,90 @@ export interface TakingsRow {
   count: number;
   amount: number;
   surcharge: number;
+}
+
+/**
+ * `response/RateResponse.java` — one row of `acc_commission_rate`, open or closed, the
+ * rate-admin screen's list (#20, next-session-rates-screen.md).
+ *
+ * ⚠ `ratePct` is carried exactly as the server sends it — a percentage, never a
+ * fraction. `2.900000` means 2.9%; never divide or multiply it.
+ */
+export interface RateResponse {
+  rateId: number;
+  operatorCode: string;
+  routeCode: string;
+  planTier: string;
+  minAmount: number;
+  /** Null means uncapped — `ck_rate_band` only requires `maxAmount > minAmount` when set. */
+  maxAmount: number | null;
+  ratePct: number;
+  effectiveFrom: string;
+  /** Null on an open row. */
+  effectiveTo: string | null;
+  note: string | null;
+  /** The rate this row was closed into, once superseded. */
+  supersededBy: number | null;
+  /**
+   * ⚠ A property of the operator+route's WALLET, not of this particular row — false for
+   * ARTL/RJIO/VI's `DIRECT` rows, whose margin is captured and re-checked at top-up time,
+   * so superseding is already the complete fix and there is nothing for Correct to do.
+   * Trust this flag; never guess correctability from `routeCode`.
+   */
+  correctable: boolean;
+  /** Null until a correction has actually been posted against this (closed) row. */
+  correctionVoucherId: number | null;
+  correctionAmount: number | null;
+  correctionAsOfDate: string | null;
+}
+
+/**
+ * `request/SupersedeRateRequest.java` — close an open rate and insert its successor, as
+ * one unit. There is no field for the identifying columns (operator, route, tier, band):
+ * a rate is never edited, only closed and superseded, so the successor always carries
+ * the row being closed's own identity.
+ */
+export interface SupersedeRateRequest {
+  /** A percentage, not a fraction — `2.9` means 2.9%. */
+  newRatePct: number;
+  /**
+   * ⚠ The successor's own `EFFECTIVE_FROM` — the SAME date as the close, never the day
+   * after. The lookup is half-open, so there is no gap and no overlap.
+   */
+  closeDate: string;
+  note?: string;
+}
+
+/**
+ * `response/SupersedeRateResponse.java` — both halves of the write, directly. No refetch
+ * of the list is needed: splice `closed` and `opened` into place.
+ */
+export interface SupersedeRateResponse {
+  closed: RateResponse;
+  opened: RateResponse;
+}
+
+/**
+ * `request/RateCorrectionRequest.java` — the aggregate correction for a now-superseded
+ * rate. No field for the amount or the true rate: both are read off the rate table
+ * itself, server-side, never from this request.
+ */
+export interface RateCorrectionRequest {
+  /** The day the true rate was learned — the correcting JOURNAL's own date. */
+  asOfDate: string;
+  note: string;
+}
+
+/**
+ * `response/RateCorrectionResponse.java` — what the correction posted, read back from
+ * the voucher it wrote. Show this amount and direction as-is; never recompute one.
+ */
+export interface RateCorrectionResponse {
+  voucherId: number;
+  debitAccountCode: string;
+  creditAccountCode: string;
+  amount: number;
+  asOfDate: string;
 }
 
 // ---------------------------------------------------------------------------

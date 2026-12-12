@@ -280,7 +280,7 @@ export class CloseComponent implements OnInit, OnDestroy {
     return (this.preview?.pools ?? []).filter((p) => p !== detail);
   }
 
-  /** Every account the server says closes on its own — the safe, four banks, four floats. */
+  /** Every account the server says closes on its own — the safe, six banks, four floats. */
   get singleAccounts(): AccountPreview[] {
     return this.preview?.accounts ?? [];
   }
@@ -288,11 +288,12 @@ export class CloseComponent implements OnInit, OnDestroy {
   /**
    * The accounts this screen offers to close: the safe, and nothing else.
    *
-   * ⚠ **The running server answers with ten single accounts, not one**, and that is what
+   * ⚠ **The running server answers with twelve single accounts, not one**, and that is what
    * sent this through a filter. Artboard 9's "Also to close tonight" draws the water drawer
    * and the safe; the preview also returns `BANK_JANATA`, `BANK_SELF`, `BANK_WIFE`,
-   * `BANK_FATHER`, `UPI_CLEARING` and the four operator floats, because endpoint 1 answers
-   * for everything closeable and other screens consume the same call.
+   * `BANK_FATHER`, `BANK_FATHER_HDFC`, `BANK_FATHER_ICICI`, `UPI_CLEARING` and the four
+   * operator floats, because endpoint 1 answers for everything closeable and other screens
+   * consume the same call.
    *
    * Offering them here would be worse than leaving them out. A float's close is **the only
    * place its portal figure is checked** — `/recharge/float` (artboard 12), not this screen,

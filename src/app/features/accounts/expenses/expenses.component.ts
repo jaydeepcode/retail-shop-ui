@@ -65,7 +65,7 @@ export interface CategoryChip {
  * ## The source row collapses to two chips, and "Other source" discloses the rest
  *
  * `CASH_SAFE` and `BANK_JANATA` are always visible. Everything else endpoint 12 returns for
- * `type=ASSET` — the two remaining tills and the three family banks — sits behind a dashed
+ * `type=ASSET` — the two remaining tills and the five family banks — sits behind a dashed
  * "Other source" chip, **except `CASH_TICKET`, which this screen never offers at all**
  * (canvas note ex3): the ticket till shares POOL-1's one physical drawer with the recharge
  * till, and whatever that pool's variance is at close lands entirely on the primary member

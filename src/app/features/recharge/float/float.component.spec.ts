@@ -1,5 +1,5 @@
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../../environments/environment';
 import {
@@ -184,6 +184,18 @@ describe('FloatComponent', () => {
     expect(float.balanceOf('FLOAT_A1TOPUP')).toBe(5000);
   });
 
+  it('reads each tile\'s face ledger from the close-preview call, null when absent', () => {
+    open(
+      accountsResponse(),
+      previewResponse([
+        accountPreview({ accountCode: 'FLOAT_ARTL', displayName: 'Airtel Float', derivedBalance: 2000, faceLedger: 2060 }),
+        accountPreview({ accountCode: 'FLOAT_A1TOPUP', displayName: 'A1Topup Float', derivedBalance: 5000 })
+      ])
+    );
+    expect(float.faceLedgerOf('FLOAT_ARTL')).toBe(2060);
+    expect(float.faceLedgerOf('FLOAT_A1TOPUP')).toBeNull();
+  });
+
   it('clears a stale costPaid and recon figure when the selected float changes', () => {
     open();
     float.topupCostPaidInput = '2,000';
@@ -287,6 +299,164 @@ describe('FloatComponent', () => {
     request.flush(voucher({ voucherId: 9301 }), { status: 201, statusText: 'Created' });
     http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
   });
+
+  // -- The top-up, IMPS vs UPI on a bank-sourced top-up ---------------------
+
+  it('defaults a bank-sourced top-up to IMPS and charges the configured fee', () => {
+    open();
+    float.selectFloat('FLOAT_A1TOPUP');
+    float.topupAmountInput = '10,000';
+    float.topupDateInput = '2026-10-04';
+    float.chooseTopupPaidFrom('BANK_JANATA');
+
+    expect(float.topupIsCash).toBe(false);
+    expect(float.topupTransferMethod).toBe('IMPS');
+    expect(float.topupFee).toBe(5);
+
+    float.submitTopup();
+    const request = http.expectOne(`${base}/vouchers/purchases`);
+    expect(request.request.body).toEqual({
+      voucherDate: '2026-10-04',
+      floatAccountCode: 'FLOAT_A1TOPUP',
+      amount: 10000,
+      sourceAccountCode: 'BANK_JANATA',
+      transferFee: 5
+    });
+    request.flush(voucher(), { status: 201, statusText: 'Created' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+  });
+
+  it('sends transferFee: 0 for a bank-sourced top-up sent by UPI', () => {
+    open();
+    float.selectFloat('FLOAT_A1TOPUP');
+    float.topupAmountInput = '10,000';
+    float.topupDateInput = '2026-10-04';
+    float.chooseTopupPaidFrom('BANK_JANATA');
+    float.chooseTopupTransferMethod('UPI');
+
+    expect(float.topupFee).toBe(0);
+
+    float.submitTopup();
+    const request = http.expectOne(`${base}/vouchers/purchases`);
+    expect(request.request.body).toEqual({
+      voucherDate: '2026-10-04',
+      floatAccountCode: 'FLOAT_A1TOPUP',
+      amount: 10000,
+      sourceAccountCode: 'BANK_JANATA',
+      transferFee: 0
+    });
+    request.flush(voucher(), { status: 201, statusText: 'Created' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+  });
+
+  it('resets the transfer method to IMPS when the paying account changes', () => {
+    open();
+    float.chooseTopupPaidFrom('BANK_JANATA');
+    float.chooseTopupTransferMethod('UPI');
+    expect(float.topupTransferMethod).toBe('UPI');
+
+    float.chooseTopupPaidFrom('CASH_SAFE');
+    float.chooseTopupPaidFrom('BANK_JANATA');
+    expect(float.topupTransferMethod).toBe('IMPS');
+  });
+
+  it('resets the transfer method to IMPS when the selected float changes', () => {
+    open();
+    float.chooseTopupPaidFrom('BANK_JANATA');
+    float.chooseTopupTransferMethod('UPI');
+    float.selectFloat('FLOAT_A1TOPUP');
+    expect(float.topupTransferMethod).toBe('IMPS');
+  });
+
+  // -- Pre-filling costPaid from GET /vouchers/purchases/expected-cost -----
+
+  it('pre-fills costPaid with expectedCostPaid once amount is typed, on a bonus wallet', fakeAsync(() => {
+    open();
+    float.topupAmountInput = '1,030';
+    float.onTopupAmountChanged();
+    tick(250);
+
+    const request = http.expectOne(
+      (r) => r.url === `${base}/vouchers/purchases/expected-cost`
+        && r.params.get('floatAccountCode') === 'FLOAT_ARTL'
+        && r.params.get('amount') === '1030.00'
+    );
+    request.flush({ floatAccountCode: 'FLOAT_ARTL', operatorCode: 'ARTL', ratePct: 3, expectedCostPaid: 999.10 });
+
+    expect(float.topupCostPaidInput).toBe('999.10');
+  }));
+
+  it('leaves costPaid untouched when expected-cost comes back null (no rate on file)', fakeAsync(() => {
+    open();
+    float.topupAmountInput = '1,030';
+    float.onTopupAmountChanged();
+    tick(250);
+
+    http.expectOne((r) => r.url === `${base}/vouchers/purchases/expected-cost`)
+      .flush({ floatAccountCode: 'FLOAT_ARTL', operatorCode: 'ARTL', ratePct: null, expectedCostPaid: null });
+
+    expect(float.topupCostPaidInput).toBe('');
+  }));
+
+  it('does not call expected-cost for a TXN_RATE wallet — it has no costPaid field to fill', fakeAsync(() => {
+    open();
+    float.selectFloat('FLOAT_A1TOPUP');
+    float.topupAmountInput = '10,000';
+    float.onTopupAmountChanged();
+    tick(250);
+
+    http.expectNone((r) => r.url === `${base}/vouchers/purchases/expected-cost`);
+    expect(float.topupCostPaidInput).toBe('');
+  }));
+
+  it('stops pre-filling once the staff types into costPaid themselves, even if amount changes again', fakeAsync(() => {
+    open();
+    float.topupAmountInput = '1,030';
+    float.onTopupAmountChanged();
+    tick(250);
+    http.expectOne((r) => r.url === `${base}/vouchers/purchases/expected-cost`)
+      .flush({ floatAccountCode: 'FLOAT_ARTL', operatorCode: 'ARTL', ratePct: 3, expectedCostPaid: 999.10 });
+    expect(float.topupCostPaidInput).toBe('999.10');
+
+    float.topupCostPaidInput = '950.00';
+    float.onTopupCostPaidChanged();
+
+    float.topupAmountInput = '2,060';
+    float.onTopupAmountChanged();
+    tick(250);
+    http.expectNone((r) => r.url === `${base}/vouchers/purchases/expected-cost`);
+    expect(float.topupCostPaidInput).toBe('950.00');
+  }));
+
+  it('does not block submission when the staff\'s costPaid disagrees with the pre-fill', () => {
+    open();
+    float.topupAmountInput = '1,030';
+    float.topupCostPaidInput = '100'; // the real typo this whole feature exists to catch early
+    float.chooseTopupPaidFrom('CASH_SAFE');
+
+    expect(float.canSubmitTopup).toBe(true);
+  });
+
+  it('re-probes expected-cost, fresh, after switching floats', fakeAsync(() => {
+    open();
+    float.topupAmountInput = '1,030';
+    float.onTopupAmountChanged();
+    tick(250);
+    http.expectOne((r) => r.url === `${base}/vouchers/purchases/expected-cost`)
+      .flush({ floatAccountCode: 'FLOAT_ARTL', operatorCode: 'ARTL', ratePct: 3, expectedCostPaid: 999.10 });
+
+    float.selectFloat('FLOAT_RJIO');
+    expect(float.topupCostPaidInput).toBe('');
+    float.topupAmountInput = '515';
+    float.onTopupAmountChanged();
+    tick(250);
+
+    const second = http.expectOne(
+      (r) => r.url === `${base}/vouchers/purchases/expected-cost` && r.params.get('floatAccountCode') === 'FLOAT_RJIO'
+    );
+    second.flush({ floatAccountCode: 'FLOAT_RJIO', operatorCode: 'RJIO', ratePct: 3, expectedCostPaid: 499.55 });
+    expect(float.topupCostPaidInput).toBe('499.55');
+  }));
 
   // -- The portal check, endpoint 4 -----------------------------------------
 

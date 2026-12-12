@@ -19,7 +19,9 @@
     <header class="block-head">
       <h2 id="balances-heading" class="block-title">The four floats</h2>
       <span class="block-sub">
-        what the books say each holds — select one to top it up or check it against the portal
+        the bold figure is cost basis, the line under it is face — select one to top it up or
+        check it against the portal. The two are allowed to differ (a bonus or a correction
+        moves one without the other) and are shown separately on purpose.
       </span>
     </header>
 
@@ -29,6 +31,9 @@
               (click)="selectFloat(f.accountCode)">
         <span class="tile-name">{{ f.displayName }}</span>
         <span class="tile-amount mono">₹{{ balanceOf(f.accountCode) | number: '1.2-2' }}</span>
+        <span class="tile-face mono" *ngIf="faceLedgerOf(f.accountCode) !== null">
+          books say the portal should show ₹{{ faceLedgerOf(f.accountCode) | number: '1.2-2' }}
+        </span>
         <span class="tile-sub">{{ lastCheckedPhrase(f.accountCode) }}</span>
       </button>
     </div>
@@ -57,7 +62,7 @@
               <div class="amount-field">
                 <span class="mono amount-rupee" aria-hidden="true">₹</span>
                 <input id="topup-amount" type="text" inputmode="decimal" class="mono amount-input"
-                       autocomplete="off" [(ngModel)]="topupAmountInput" (ngModelChange)="onTopupFieldChanged()">
+                       autocomplete="off" [(ngModel)]="topupAmountInput" (ngModelChange)="onTopupAmountChanged()">
               </div>
               <p class="field-hint" *ngIf="!topupAmountIsUnreadable && !selectedIsBonusWallet">
                 You pay ₹X and the wallet gains exactly ₹X — this wallet carries no bonus.
@@ -76,7 +81,7 @@
               <div class="amount-field">
                 <span class="mono amount-rupee" aria-hidden="true">₹</span>
                 <input id="topup-cost-paid" type="text" inputmode="decimal" class="mono amount-input"
-                       autocomplete="off" [(ngModel)]="topupCostPaidInput" (ngModelChange)="onTopupFieldChanged()">
+                       autocomplete="off" [(ngModel)]="topupCostPaidInput" (ngModelChange)="onTopupCostPaidChanged()">
               </div>
               <p class="field-hint" *ngIf="!topupCostPaidIsUnreadable && !topupCostPaidExceedsAmount">
                 What left the paying account — the difference from the face credited above is
@@ -110,6 +115,24 @@
                         [attr.aria-pressed]="topupPaidFrom === a.accountCode"
                         (click)="chooseTopupPaidFrom(a.accountCode)">
                   {{ a.displayName }}
+                </button>
+              </div>
+            </div>
+
+            <div class="field" *ngIf="!topupIsCash">
+              <span class="field-label-plain">Sent by</span>
+              <div class="choice-row" role="group" aria-label="Sent by">
+                <button type="button" class="choice"
+                        [class.choice-on]="topupTransferMethod === 'IMPS'"
+                        [attr.aria-pressed]="topupTransferMethod === 'IMPS'"
+                        (click)="chooseTopupTransferMethod('IMPS')">
+                  IMPS
+                </button>
+                <button type="button" class="choice"
+                        [class.choice-on]="topupTransferMethod === 'UPI'"
+                        [attr.aria-pressed]="topupTransferMethod === 'UPI'"
+                        (click)="chooseTopupTransferMethod('UPI')">
+                  UPI
                 </button>
               </div>
             </div>
@@ -156,9 +179,13 @@
                 No IMPS fee arises paying from the safe, so the fee leg is left off entirely
                 rather than posted at ₹0.00.
               </p>
-              <p class="goes-hint" *ngIf="!topupIsCash">
-                The fee is charged for the transfer method, not the balance, so it stays its
-                own expense rather than being folded into the wallet's cost.
+              <p class="goes-hint" *ngIf="!topupIsCash && topupTransferMethod === 'IMPS'">
+                The IMPS fee is charged for the transfer method, not the balance, so it stays
+                its own expense rather than being folded into the wallet's cost.
+              </p>
+              <p class="goes-hint" *ngIf="!topupIsCash && topupTransferMethod === 'UPI'">
+                No fee arises paying by UPI, so the fee leg is left off entirely rather than
+                posted at ₹0.00.
               </p>
             </div>
 

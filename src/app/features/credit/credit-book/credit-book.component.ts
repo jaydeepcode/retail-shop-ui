@@ -597,9 +597,14 @@ export class CreditBookComponent implements OnInit, OnDestroy {
     return Math.abs(line.amount);
   }
 
-  /** `runningBalance` is signed: negative is owed, which is the ledger's sign, not ours. */
+  /** `runningBalance` is signed: negative is owed, which is the ledger's sign, not ours.
+   *  Grouped as `en-US`, same as the `| number: '1.2-2'` pipe everywhere else on screen —
+   *  see `close.component.ts`'s `rupees()` for why this is the one locale to use. */
   balanceWord(runningBalance: number): string {
-    const magnitude = Math.abs(runningBalance).toFixed(2);
+    const magnitude = Math.abs(runningBalance).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
     if (Math.round(runningBalance * 100) === 0) {
       return 'clear';
     }

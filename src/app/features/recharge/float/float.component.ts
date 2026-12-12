@@ -1,8 +1,9 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { Subject, Subscription, catchError, debounceTime, distinctUntilChanged, of, switchMap } from 'rxjs';
 import {
   AccountPreview,
   AccountResponse,
+  ExpectedCostPaid,
   PurchaseRequest,
   ReconciliationRequest,
   ReconciliationResponse,
@@ -93,11 +94,18 @@ export class FloatComponent implements OnInit, OnDestroy {
   topupCostPaidInput = '';
   topupDateInput = todayIso();
   topupPaidFrom = '';
+  /** Only asked when a bank account is paying — IMPS carries the configured fee, UPI none. */
+  topupTransferMethod: 'IMPS' | 'UPI' = 'IMPS';
 
   topupSubmitting = false;
   topupError = '';
   topupResult: VoucherResponse | null = null;
   private topupIdempotencyKey = newIdempotencyKey();
+
+  /** Set once the staff types into `costPaid` directly — stops a later amount edit from
+   *  overwriting what they've typed with a fresh prefill (next-session brief, 2026-12-09). */
+  private topupCostPaidTouched = false;
+  private readonly expectedCostProbe = new Subject<{ floatAccountCode: string; amount: number }>();
 
   // -- The portal check, endpoint 4 ------------------------------------------------------
 
@@ -118,6 +126,20 @@ export class FloatComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.load();
     this.loadConfig();
+
+    // Pre-fills `costPaid` from GET /vouchers/purchases/expected-cost — a suggestion the
+    // staff may type over, never enforced here (the backend's own 422 is the real check).
+    this.subscriptions.add(
+      this.expectedCostProbe
+        .pipe(
+          debounceTime(250),
+          distinctUntilChanged((a, b) => a.floatAccountCode === b.floatAccountCode && a.amount === b.amount),
+          switchMap(({ floatAccountCode, amount }) =>
+            this.api.expectedCostPaid(floatAccountCode, amount).pipe(catchError(() => of(null)))
+          )
+        )
+        .subscribe((result) => this.applyExpectedCostPaid(result))
+    );
   }
 
   ngOnDestroy(): void {
@@ -214,6 +236,8 @@ export class FloatComponent implements OnInit, OnDestroy {
     }
     this.selectedFloat = code;
     this.topupCostPaidInput = '';
+    this.topupCostPaidTouched = false;
+    this.topupTransferMethod = 'IMPS';
     this.topupError = '';
     this.topupResult = null;
     this.reconFaceInput = '';
@@ -221,6 +245,7 @@ export class FloatComponent implements OnInit, OnDestroy {
     this.reconError = '';
     this.reconResult = null;
     this.reconFaceAdjustmentPosted = null;
+    this.probeExpectedCostIfNeeded();
   }
 
   accountName(code: string): string {
@@ -229,6 +254,12 @@ export class FloatComponent implements OnInit, OnDestroy {
 
   balanceOf(code: string): number {
     return this.previewAccounts.find((a) => a.accountCode === code)?.derivedBalance ?? 0;
+  }
+
+  /** `null` for a non-float account (`AccountPreview.faceLedger`'s own contract) — the tile
+   *  leaves the row out entirely rather than render a face figure that doesn't apply. */
+  faceLedgerOf(code: string): number | null {
+    return this.previewAccounts.find((a) => a.accountCode === code)?.faceLedger ?? null;
   }
 
   lastCheckedPhrase(code: string): string {
@@ -284,7 +315,10 @@ export class FloatComponent implements OnInit, OnDestroy {
   }
 
   get topupFee(): number | null {
-    return this.topupIsCash ? 0 : this.floatImpsFee;
+    if (this.topupIsCash) {
+      return 0;
+    }
+    return this.topupTransferMethod === 'UPI' ? 0 : this.floatImpsFee;
   }
 
   /** Cost basis plus fee, never face plus fee — see `topupCostBasis`. */
@@ -306,8 +340,45 @@ export class FloatComponent implements OnInit, OnDestroy {
     this.topupResult = null;
   }
 
+  onTopupAmountChanged(): void {
+    this.onTopupFieldChanged();
+    this.probeExpectedCostIfNeeded();
+  }
+
+  onTopupCostPaidChanged(): void {
+    this.onTopupFieldChanged();
+    this.topupCostPaidTouched = true;
+  }
+
+  /** Asks `expected-cost` for the current float/amount, debounced — only while the
+   *  `costPaid` field is actually on screen (a bonus wallet) and hasn't been typed over. */
+  private probeExpectedCostIfNeeded(): void {
+    const amount = this.topupAmount;
+    if (!this.selectedIsBonusWallet || this.topupCostPaidTouched || !this.selectedFloat
+      || amount === null || amount <= 0) {
+      return;
+    }
+    this.expectedCostProbe.next({ floatAccountCode: this.selectedFloat, amount });
+  }
+
+  /** Pre-fills `costPaid` itself — the value, not a hint beside it (owner's decision,
+   *  2026-12-09) — only when there's something to suggest and the staff hasn't already
+   *  typed their own figure since. */
+  private applyExpectedCostPaid(result: ExpectedCostPaid | null): void {
+    if (this.topupCostPaidTouched || !result || result.expectedCostPaid === null) {
+      return;
+    }
+    this.topupCostPaidInput = result.expectedCostPaid.toFixed(2);
+  }
+
   chooseTopupPaidFrom(code: string): void {
     this.topupPaidFrom = code;
+    this.topupTransferMethod = 'IMPS';
+    this.onTopupFieldChanged();
+  }
+
+  chooseTopupTransferMethod(method: 'IMPS' | 'UPI'): void {
+    this.topupTransferMethod = method;
     this.onTopupFieldChanged();
   }
 
@@ -368,6 +439,7 @@ export class FloatComponent implements OnInit, OnDestroy {
     this.topupResult = response;
     this.topupAmountInput = '';
     this.topupCostPaidInput = '';
+    this.topupCostPaidTouched = false;
     this.topupIdempotencyKey = newIdempotencyKey();
     // Re-read: the top-up just moved this float's balance, and the reconciliation panel
     // below reads the ledger figure fresh at submit time, not from a stale snapshot.

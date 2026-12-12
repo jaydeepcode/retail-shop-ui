@@ -46,8 +46,8 @@
               </span>
             </span>
             <span class="row-money">
-              <span class="mono row-amount">₹{{ row.amount }}</span>
-              <span *ngIf="row.surcharge" class="mono row-surcharge">+ ₹{{ row.surcharge }} ours</span>
+              <span class="mono row-amount">₹{{ row.amount | number: '1.2-2' }}</span>
+              <span *ngIf="row.surcharge" class="mono row-surcharge">+ ₹{{ row.surcharge | number: '1.2-2' }} ours</span>
             </span>
           </button>
         </li>
@@ -75,7 +75,7 @@
               </span>
             </span>
             <span class="row-money">
-              <span class="mono row-amount">₹{{ row.amount }}</span>
+              <span class="mono row-amount">₹{{ row.amount | number: '1.2-2' }}</span>
             </span>
             <a class="btn btn-small" [routerLink]="['..', 'worklist', row.rechargeId]">Sort it out</a>
           </div>
@@ -103,7 +103,7 @@
       <p class="pickup-what">
         <span class="pickup-operator">{{ row.operatorName }}</span>
         <span class="pickup-sub">
-          ₹{{ row.amount }} · taken at {{ row.rechargeAt | date: 'HH:mm' }} · payment
+          ₹{{ row.amount | number: '1.2-2' }} · taken at {{ row.rechargeAt | date: 'HH:mm' }} · payment
           <span class="mono">P-{{ row.paymentId }}</span>
         </span>
       </p>

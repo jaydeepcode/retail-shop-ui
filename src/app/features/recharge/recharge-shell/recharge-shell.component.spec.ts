@@ -1,8 +1,42 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { environment } from '../../../../environments/environment';
+import { AccountPreview, AccountResponse, ClosePreviewResponse } from '../../accounts/model/accounts.models';
+
+const base = environment.apiUrl;
+
+function account(overrides: Partial<AccountResponse>): AccountResponse {
+  return {
+    accountCode: 'X',
+    displayName: 'X',
+    accountType: 'ASSET',
+    businessCode: 'SHARED',
+    reportGroup: 'FLOAT',
+    cashPool: null,
+    isPoolPrimary: false,
+    allowManual: false,
+    requiresParty: false,
+    reconcilable: true,
+    floatPattern: 'BONUS_TOPUP',
+    sortOrder: 0,
+    ...overrides
+  };
+}
+
+function accountPreview(overrides: Partial<AccountPreview>): AccountPreview {
+  return {
+    accountCode: 'X',
+    displayName: 'X',
+    derivedBalance: 0,
+    faceLedger: null,
+    lastClosedAt: null,
+    lastReconDate: null,
+    ...overrides
+  };
+}
 
 /**
  * The section shell, exercised through the real router so the redirect, the tab
@@ -11,6 +45,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 describe('RechargeShellComponent', () => {
   let harness: RouterTestingHarness;
   let router: Router;
+  let http: HttpTestingController;
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
@@ -28,7 +63,15 @@ describe('RechargeShellComponent', () => {
 
     harness = await RouterTestingHarness.create();
     router = TestBed.inject(Router);
+    http = TestBed.inject(HttpTestingController);
   });
+
+  /** Flushes every pending request for a URL — the shell's own NavigationEnd re-sync can
+   *  fire a second request for the very navigation that just created it, so a single
+   *  `expectOne` is not safe here. */
+  function flushAll(url: string, body: AccountResponse[] | ClosePreviewResponse): void {
+    http.match(url).forEach((req) => req.flush(body));
+  }
 
   /** The bar's tabs, in the order they are rendered. */
   function tabs(): HTMLAnchorElement[] {
@@ -116,16 +159,47 @@ describe('RechargeShellComponent', () => {
     expect(harness.fixture.nativeElement.querySelector('.float-strip')).toBeNull();
   });
 
-  it('stubs no float balances, because no endpoint serves them', async () => {
+  it('shows each float wallet\'s face value, read from accounts and close-preview', async () => {
     await harness.navigateByUrl('/recharge/counter');
 
+    const accounts: AccountResponse[] = [
+      account({ accountCode: 'CASH_SAFE', displayName: 'Cash-Safe', floatPattern: null, reportGroup: 'CASH_AND_BANK' }),
+      account({ accountCode: 'FLOAT_ARTL', displayName: 'Airtel Float' }),
+      account({ accountCode: 'FLOAT_VI', displayName: 'Vi Float' }),
+      // No face ledger yet — a float account can have none, same as a non-float one.
+      account({ accountCode: 'FLOAT_RJIO', displayName: 'Jio Float' })
+    ];
+    const preview: ClosePreviewResponse = {
+      pools: [],
+      accounts: [
+        accountPreview({ accountCode: 'FLOAT_ARTL', displayName: 'Airtel Float', derivedBalance: 2000, faceLedger: 2060 }),
+        accountPreview({ accountCode: 'FLOAT_VI', displayName: 'Vi Float', derivedBalance: 1500.5, faceLedger: 1500.5 }),
+        accountPreview({ accountCode: 'FLOAT_RJIO', displayName: 'Jio Float', derivedBalance: 0, faceLedger: null })
+      ]
+    };
+
+    flushAll(`${base}/accounts`, accounts);
+    flushAll(`${base}/accounts/close-preview`, preview);
+    harness.fixture.detectChanges();
+
     const wallets = Array.from<HTMLElement>(harness.fixture.nativeElement.querySelectorAll('.float-wallet'));
-    expect(wallets.map((wallet) => wallet.textContent?.trim())).toEqual([
-      'Airtel —',
-      'Vi —',
-      'Jio —',
-      'A1Topup —'
+    expect(wallets.map((wallet) => wallet.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Airtel Float ₹2,060.00',
+      'Vi Float ₹1,500.50',
+      // No face ledger yet — falls back to the em-dash rather than "₹null".
+      'Jio Float —'
     ]);
+  });
+
+  it('shows nothing on the strip rather than breaking the shell when accounts fails to load', async () => {
+    await harness.navigateByUrl('/recharge/counter');
+
+    http.match(`${base}/accounts`).forEach((req) => req.error(new ProgressEvent('error')));
+    http.match(`${base}/accounts/close-preview`).forEach((req) => req.error(new ProgressEvent('error')));
+    harness.fixture.detectChanges();
+
+    expect(harness.fixture.nativeElement.querySelector('.float-strip')).toBeTruthy();
+    expect(harness.fixture.nativeElement.querySelectorAll('.float-wallet').length).toBe(0);
   });
 
   it('offers a way back to the dashboard, which the artboards leave as plain text', async () => {

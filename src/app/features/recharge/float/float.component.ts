@@ -600,13 +600,17 @@ export class FloatComponent implements OnInit, OnDestroy {
             this.reconSubmitting = false;
             const replayed = asReplayedAccountClose(error);
             if (replayed) {
-              // ⚠ A second call for a day already closed WITHOUT this correction can
-              // never add one — it just gets that first row back. Say so rather than
-              // rendering the replayed row as if the correction had posted.
+              // ⚠ A second call today never overwrites the first — uk_recon_account_date
+              // means this 409 always carries back today's ORIGINAL row, never the figure
+              // just typed, whether or not that figure would have added a correction. Say
+              // so every time rather than rendering the replayed row as if this submission
+              // had posted — leaving this blank for the no-correction case (the common one:
+              // just re-checking) is indistinguishable from a successful fresh check.
               this.reconError = correctionAmount !== null
                 ? 'Already checked today, without this correction — a second call today '
                   + "can't add it. Showing today's original check below."
-                : '';
+                : "Already checked today — a second call today can't check it again. "
+                  + 'Showing today\'s original check below.';
               this.reconPosted(replayed, null);
               return;
             }

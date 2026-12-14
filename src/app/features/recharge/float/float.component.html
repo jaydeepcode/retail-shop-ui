@@ -304,7 +304,7 @@
           checking twice.
         </p>
 
-        <div class="done" *ngIf="reconResult as done" role="status">
+        <div class="done" id="recon-result" *ngIf="reconResult as done" role="status">
           <div class="done-head">Checked — {{ done.reconDate }}</div>
 
           <p class="done-line" *ngIf="reconAgrees">

@@ -712,7 +712,10 @@ describe('FloatComponent', () => {
       .flush(reconciliation(), { status: 409, statusText: 'Conflict' });
     http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
 
-    expect(float.reconError).toBe('');
+    expect(float.reconError).toBe(
+      "Already checked today — a second call today can't check it again. "
+      + "Showing today's original check below."
+    );
     expect(float.reconResult?.reconId).toBe(501);
   });
 

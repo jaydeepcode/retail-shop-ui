@@ -94,7 +94,8 @@ export class RechargeShellComponent implements OnInit, OnDestroy {
     );
   }
 
-  /** Cost basis and face value for every account, re-read whenever the bar re-syncs. */
+  /** Only `faceLedger` is read off this — `derivedBalance` (cost basis) comes along in the
+   *  same response but the strip has no use for it. Re-read whenever the bar re-syncs. */
   private refreshFloatBalances(): void {
     this.subscriptions.add(
       this.accountsApi.closePreview().subscribe({

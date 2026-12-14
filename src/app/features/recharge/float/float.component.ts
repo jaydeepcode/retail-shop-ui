@@ -92,6 +92,10 @@ export class FloatComponent implements OnInit, OnDestroy {
   topupAmountInput = '';
   /** Cash actually paid, distinct from the face credited — only asked for a bonus wallet. */
   topupCostPaidInput = '';
+  /** Only asked for a bonus wallet — required once `costPaid = 0` (§30); `requireBonusRatioPlausible`
+   *  also demands one for any bonus ratio more than 1pp off the operator's rate (§27), left purely
+   *  server-enforced, same decision as the cost-preview feature. */
+  topupNarrationInput = '';
   topupDateInput = todayIso();
   topupPaidFrom = '';
   /** Only asked when a bank account is paying — IMPS carries the configured fee, UPI none. */
@@ -237,6 +241,7 @@ export class FloatComponent implements OnInit, OnDestroy {
     this.selectedFloat = code;
     this.topupCostPaidInput = '';
     this.topupCostPaidTouched = false;
+    this.topupNarrationInput = '';
     this.topupTransferMethod = 'IMPS';
     this.topupError = '';
     this.topupResult = null;
@@ -307,6 +312,11 @@ export class FloatComponent implements OnInit, OnDestroy {
       return null;
     }
     return (paise(this.topupAmount) - paise(this.topupCostPaid)) / 100;
+  }
+
+  /** A sale-incentive top-up — the operator credits face for no cash at all. */
+  get topupCostPaidIsZero(): boolean {
+    return this.selectedIsBonusWallet && this.topupCostPaid === 0;
   }
 
   /** Paying from the safe is what makes this a cash top-up (E7, §1.3). */
@@ -382,6 +392,15 @@ export class FloatComponent implements OnInit, OnDestroy {
     this.onTopupFieldChanged();
   }
 
+  /** `ManualVoucherService.requireBonusRatioPlausible` refuses a blank narration whenever
+   *  `costPaid = 0` (§30) — mirrored here only to ask for it up front, the same way
+   *  `reconNoteRequired` mirrors `LedgerCloseService`'s own threshold; the server enforces
+   *  its own copy regardless, including the 1-percentage-point deviation case this never
+   *  tries to replicate client-side. */
+  get topupNarrationRequired(): boolean {
+    return this.topupCostPaidIsZero;
+  }
+
   get canSubmitTopup(): boolean {
     return (
       !this.topupSubmitting
@@ -393,7 +412,8 @@ export class FloatComponent implements OnInit, OnDestroy {
       && !this.topupDateInFuture
       && this.topupFee !== null
       && (!this.selectedIsBonusWallet
-        || (this.topupCostPaid !== null && this.topupCostPaid > 0 && !this.topupCostPaidExceedsAmount))
+        || (this.topupCostPaid !== null && this.topupCostPaid >= 0 && !this.topupCostPaidExceedsAmount))
+      && (!this.topupNarrationRequired || this.topupNarrationInput.trim() !== '')
     );
   }
 
@@ -415,6 +435,9 @@ export class FloatComponent implements OnInit, OnDestroy {
     };
     if (this.selectedIsBonusWallet && this.topupCostPaid !== null) {
       request.costPaid = this.topupCostPaid;
+    }
+    if (this.selectedIsBonusWallet && this.topupNarrationInput.trim() !== '') {
+      request.narration = this.topupNarrationInput.trim();
     }
     this.subscriptions.add(
       this.api
@@ -440,6 +463,7 @@ export class FloatComponent implements OnInit, OnDestroy {
     this.topupAmountInput = '';
     this.topupCostPaidInput = '';
     this.topupCostPaidTouched = false;
+    this.topupNarrationInput = '';
     this.topupIdempotencyKey = newIdempotencyKey();
     // Re-read: the top-up just moved this float's balance, and the reconciliation panel
     // below reads the ledger figure fresh at submit time, not from a stale snapshot.

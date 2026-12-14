@@ -83,15 +83,30 @@
                 <input id="topup-cost-paid" type="text" inputmode="decimal" class="mono amount-input"
                        autocomplete="off" [(ngModel)]="topupCostPaidInput" (ngModelChange)="onTopupCostPaidChanged()">
               </div>
-              <p class="field-hint" *ngIf="!topupCostPaidIsUnreadable && !topupCostPaidExceedsAmount">
+              <p class="field-hint" *ngIf="!topupCostPaidIsUnreadable && !topupCostPaidExceedsAmount && !topupCostPaidIsZero">
                 What left the paying account — the difference from the face credited above is
                 the bonus this top-up captures.
+              </p>
+              <p class="field-hint" *ngIf="topupCostPaidIsZero">
+                No cash actually leaves this account — the whole top-up is free.
               </p>
               <p class="field-hint field-hint-bad" *ngIf="topupCostPaidIsUnreadable" role="alert">
                 Type a figure in rupees — digits, with at most two decimals.
               </p>
               <p class="field-hint field-hint-bad" *ngIf="!topupCostPaidIsUnreadable && topupCostPaidExceedsAmount" role="alert">
                 Cash paid cannot exceed the face credited — the bonus adds face for the same cash, never the reverse.
+              </p>
+            </div>
+
+            <div class="field" *ngIf="selectedIsBonusWallet">
+              <label for="topup-narration">Narration{{ topupNarrationRequired ? '' : ' (optional)' }}</label>
+              <input id="topup-narration" type="text" autocomplete="off"
+                     [(ngModel)]="topupNarrationInput" (ngModelChange)="onTopupFieldChanged()">
+              <p class="field-hint" *ngIf="!topupNarrationRequired">
+                Explain an unusual bonus ratio if there is one to explain — optional otherwise.
+              </p>
+              <p class="field-hint field-hint-bad" *ngIf="topupNarrationRequired && !topupNarrationInput.trim()" role="alert">
+                Required for a free top-up — say why no cash actually left the paying account.
               </p>
             </div>
 

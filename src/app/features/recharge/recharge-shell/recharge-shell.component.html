@@ -3,8 +3,13 @@
 
   <div class="float-strip" *ngIf="showFloatStrip">
     <span class="float-strip-label">Float</span>
-    <span class="float-wallet" *ngFor="let wallet of wallets">{{ wallet }} <b>&mdash;</b></span>
-    <span class="float-strip-note">balances arrive with the float endpoint &mdash; nothing is stubbed in their place</span>
+    <span class="float-wallet" *ngFor="let wallet of floatAccounts; trackBy: trackByFloatCode">
+      {{ wallet.displayName }}
+      <b class="mono" *ngIf="floatFaceLedgerOf(wallet.accountCode) !== null; else floatPending">
+        ₹{{ floatFaceLedgerOf(wallet.accountCode) | number: '1.2-2' }}
+      </b>
+      <ng-template #floatPending><b>&mdash;</b></ng-template>
+    </span>
   </div>
 
   <div class="section-body">

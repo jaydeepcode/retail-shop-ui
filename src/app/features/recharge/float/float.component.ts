@@ -621,6 +621,11 @@ export class FloatComponent implements OnInit, OnDestroy {
     this.reconResult = response;
     this.reconFaceAdjustmentPosted = correctionAmount;
     this.loadPreview();
+    // The result renders below the submit button, often past the fold — without this a
+    // successful check looks like the click did nothing. *ngIf hasn't painted it onto the
+    // DOM yet this tick, so the scroll has to wait a turn (same reason fixWithTopup's own
+    // scrollIntoView doesn't need this: topup-amount is never behind an *ngIf).
+    setTimeout(() => document.getElementById('recon-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
   /** Portal's figure minus the books' face ledger, in paise, AS RECORDED ON THE ROW —

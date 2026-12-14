@@ -300,6 +300,104 @@ describe('FloatComponent', () => {
     http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
   });
 
+  it('refuses a free top-up (costPaid 0) without a narration, requires one, then allows it', () => {
+    open();
+    float.topupAmountInput = '2,060';
+    float.topupCostPaidInput = '0';
+    float.topupDateInput = '2026-12-07';
+    float.chooseTopupPaidFrom('CASH_SAFE');
+
+    expect(float.topupCostPaid).toBe(0);
+    expect(float.topupNarrationRequired).toBe(true);
+    expect(float.canSubmitTopup).toBe(false);
+
+    float.topupNarrationInput = '   ';
+    expect(float.canSubmitTopup).toBe(false);
+
+    float.topupNarrationInput = 'Sale incentive — operator credited full face, no cash paid';
+    expect(float.canSubmitTopup).toBe(true);
+  });
+
+  it('does not require a narration for an ordinary at-parity bonus-wallet top-up', () => {
+    open();
+    float.topupAmountInput = '2,060';
+    float.topupCostPaidInput = '2,060';
+    float.topupDateInput = '2026-12-07';
+    float.chooseTopupPaidFrom('CASH_SAFE');
+
+    expect(float.topupNarrationRequired).toBe(false);
+    expect(float.canSubmitTopup).toBe(true);
+  });
+
+  it('sends narration only when typed, for a free top-up', () => {
+    open();
+    float.topupAmountInput = '2,060';
+    float.topupCostPaidInput = '0';
+    float.topupDateInput = '2026-12-07';
+    float.chooseTopupPaidFrom('CASH_SAFE');
+    float.topupNarrationInput = 'Sale incentive, no cash paid';
+
+    float.submitTopup();
+    const request = http.expectOne(`${base}/vouchers/purchases`);
+    expect(request.request.body).toEqual({
+      voucherDate: '2026-12-07',
+      floatAccountCode: 'FLOAT_ARTL',
+      amount: 2060,
+      sourceAccountCode: 'CASH_SAFE',
+      transferFee: 0,
+      costPaid: 0,
+      narration: 'Sale incentive, no cash paid'
+    });
+    request.flush(voucher({ voucherId: 9302 }), { status: 201, statusText: 'Created' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+  });
+
+  it('clears the narration once the top-up posts or the selected float changes', () => {
+    open();
+    float.topupAmountInput = '2,060';
+    float.topupCostPaidInput = '0';
+    float.topupDateInput = '2026-12-07';
+    float.chooseTopupPaidFrom('CASH_SAFE');
+    float.topupNarrationInput = 'Sale incentive, no cash paid';
+
+    float.submitTopup();
+    http.expectOne(`${base}/vouchers/purchases`).flush(voucher({ voucherId: 9303 }), { status: 201, statusText: 'Created' });
+    http.expectOne(`${base}/accounts/close-preview`).flush(previewResponse());
+    expect(float.topupNarrationInput).toBe('');
+
+    float.topupNarrationInput = 'left over';
+    float.selectFloat('FLOAT_A1TOPUP');
+    expect(float.topupNarrationInput).toBe('');
+  });
+
+  it('still refuses a bonus wallet top-up with a negative or unreadable costPaid', () => {
+    open();
+    float.topupAmountInput = '2,060';
+    float.chooseTopupPaidFrom('CASH_SAFE');
+
+    // parseRupees' digits-only regex can't produce a negative number from typed input —
+    // a leading "-" already lands here, as unreadable, not as a parsed negative value.
+    float.topupCostPaidInput = '-1';
+    expect(float.topupCostPaid).toBeNull();
+    expect(float.canSubmitTopup).toBe(false);
+
+    float.topupCostPaidInput = 'abc';
+    expect(float.topupCostPaid).toBeNull();
+    expect(float.canSubmitTopup).toBe(false);
+  });
+
+  it('shows the zero-cost hint when costPaid is exactly 0 on a bonus wallet, not otherwise', () => {
+    open();
+    float.topupAmountInput = '2,060';
+    float.topupCostPaidInput = '2,000';
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('No cash actually leaves this account');
+
+    float.topupCostPaidInput = '0';
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No cash actually leaves this account');
+  });
+
   // -- The top-up, IMPS vs UPI on a bank-sourced top-up ---------------------
 
   it('defaults a bank-sourced top-up to IMPS and charges the configured fee', () => {

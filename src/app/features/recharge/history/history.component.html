@@ -81,6 +81,7 @@
           <th scope="col">When</th>
           <th scope="col">What was done</th>
           <th scope="col">Status</th>
+          <th scope="col">Staff</th>
           <th scope="col" class="num">Amount</th>
           <th scope="col" class="num">Our charge</th>
         </tr>
@@ -109,6 +110,8 @@
                  /void moves the status but posts no reversing voucher, so the ledger would
                  overstate income. See the note under the table. -->
           </td>
+          <!-- Null for a backfilled/pre-cutover row: CRE_BY is null there by design, not a fault. -->
+          <td>{{ row.staffName || '—' }}</td>
           <td class="num mono">{{ row.amount | number: '1.2-2' }}</td>
           <td class="num mono">
             {{ row.surcharge ? (row.surcharge | number: '1.2-2') : '—' }}

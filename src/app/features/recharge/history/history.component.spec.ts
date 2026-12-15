@@ -41,6 +41,7 @@ function row(overrides: Partial<RechargeResponse> = {}): RechargeResponse {
     failureReason: null,
     rechargeAt: '2026-10-05T14:06:00',
     statusChangedAt: '2026-10-05T14:07:00',
+    staffName: 'counterstaff',
     ...overrides
   };
 }

@@ -209,6 +209,8 @@ export interface RechargeResponse {
   failureReason: string | null;
   rechargeAt: string;
   statusChangedAt: string;
+  /** Null for a backfilled or pre-cutover row — `CRE_BY` is null there by design. */
+  staffName: string | null;
 }
 
 /** `response/SettlementLineResponse.java`. */

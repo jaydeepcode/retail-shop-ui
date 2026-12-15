@@ -40,6 +40,10 @@ import { errorSentence } from '../services/recharge-error';
  * the session notes rather than papered over: the artboards and the built contract
  * disagree, and the rule is to say so rather than pick one.
  *
+ * A `Staff` column was added on top of artboard 7 (not drawn there): `RcRecharge.CRE_BY`
+ * already existed and was already a filter (`?staffId=`), just never surfaced on the
+ * response. `null` for any backfilled or pre-cutover row — expected, not a fault.
+ *
  * ⚠ Voiding is reached from here in artboard 7 ("Shouldn't exist? Void it") and has no
  * control. `/void` moves the status, which correctly drops the sale out of takings, but
  * the reversing voucher is not posted — `LedgerCorrectionRules` has no caller, which S2

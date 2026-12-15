@@ -73,7 +73,8 @@ function transaction(overrides: Partial<TransactionResponse> = {}): TransactionR
         retryOfRechargeId: null,
         failureReason: null,
         rechargeAt: '2026-10-13T14:06:00',
-        statusChangedAt: '2026-10-13T14:06:00'
+        statusChangedAt: '2026-10-13T14:06:00',
+        staffName: 'counterstaff'
       }
     ],
     settlementLines: [

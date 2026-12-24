@@ -635,12 +635,30 @@ select {
 }
 
 .held-kicker {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   margin: 0;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #e3a857;
+
+  &.is-stuck {
+    color: t.$bar-dim;
+  }
+}
+
+.held-kicker-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e3a857;
+
+  &.is-stuck {
+    background: t.$bar-dim;
+  }
 }
 
 .held-number {
@@ -721,6 +739,10 @@ select {
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+
+.held-why .btn-small {
+  flex-shrink: 0;
 }
 
 .answer-heading {

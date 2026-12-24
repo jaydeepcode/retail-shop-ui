@@ -18,6 +18,7 @@ import {
   TransactionResponse,
   TvConnectionResponse
 } from '../model/recharge.models';
+import { formatElapsed } from '../../shared/elapsed';
 import { newIdempotencyKey } from '../../shared/idempotency-key';
 import { RechargeApiService } from '../services/recharge-api.service';
 import {
@@ -127,6 +128,16 @@ export class CounterComponent implements OnInit, OnDestroy {
   /** What has already been answered, so the screen can show progress on a 2-line basket. */
   answered: RechargeResponse[] = [];
 
+  // -- vendor-pending (design-vendor-gateway.md §6) ------------------------
+  checkingStatus = false;
+  /** Bumped every second while `waiting`, purely to re-run change detection so
+   *  `elapsedLabel`/`isStuck` stay current — §6.2's "a running counter, not a spinner." */
+  private pendingTick = 0;
+  private tickTimer: ReturnType<typeof setInterval> | null = null;
+  /** The foreground poll (§5.1.1/§6.2) — cleared whenever the current line changes,
+   *  resolves, or this screen leaves `waiting`, so it never outlives what it was polling. */
+  private pollTimer: ReturnType<typeof setTimeout> | null = null;
+
   @ViewChild('numberField') numberField?: ElementRef<HTMLInputElement>;
   @ViewChild('amountField') amountField?: ElementRef<HTMLInputElement>;
   @ViewChild('connectionField') connectionField?: ElementRef<HTMLInputElement>;
@@ -223,6 +234,8 @@ export class CounterComponent implements OnInit, OnDestroy {
     this.subscriptions.unsubscribe();
     this.tender.destroy();
     this.clearCopyState();
+    this.stopTicking();
+    this.clearPollTimer();
   }
 
   private clearCopyState(): void {
@@ -898,11 +911,171 @@ export class CounterComponent implements OnInit, OnDestroy {
     this.routeOverride = '';
     this.answerError = '';
     this.state = 'waiting';
+    this.advanceToUnresolved();
   }
 
   /** The recharge being answered. */
   get current(): RechargeResponse | null {
     return this.held?.recharges[this.answeringIndex] ?? null;
+  }
+
+  // =========================================================================
+  // Vendor-pending (design-vendor-gateway.md §6) — artboards 2b/2c
+  // =========================================================================
+
+  get isPending(): boolean {
+    return this.current?.status === 'PENDING';
+  }
+
+  private pendingElapsedMs(): number {
+    const changedAt = this.current?.statusChangedAt;
+    void this.pendingTick;
+    return changedAt ? Date.now() - new Date(changedAt).getTime() : 0;
+  }
+
+  /** §6.2's 60-minute row — automatic polling has stopped, the row has joined the
+   *  worklist, and "Check now" is a real button rather than a quiet link. */
+  get isStuck(): boolean {
+    return this.isPending && this.pendingElapsedMs() >= 60 * 60_000;
+  }
+
+  /** §6.2's third row (beyond ~90s, under 60 minutes) — the foreground poll has
+   *  dropped back to the background sweep's cadence, so the copy stops implying "any
+   *  second now" even though the row has not joined the worklist yet. */
+  get isPastForegroundWindow(): boolean {
+    return this.isPending && !this.isStuck && this.pendingElapsedMs() >= 90_000;
+  }
+
+  get elapsedLabel(): string {
+    return formatElapsed(this.pendingElapsedMs());
+  }
+
+  get lastCheckedLabel(): string {
+    const checkedAt = this.current?.statusCheckedAt;
+    return checkedAt ? formatElapsed(Date.now() - new Date(checkedAt).getTime()) : '';
+  }
+
+  /** The quiet link (2b) and the prominent button (2c, stuck) are the same action. */
+  checkNow(): void {
+    const recharge = this.current;
+    if (!recharge || this.checkingStatus) {
+      return;
+    }
+    this.checkingStatus = true;
+    this.subscriptions.add(
+      this.api.checkStatus(recharge.rechargeId).subscribe({
+        next: (updated) => {
+          this.checkingStatus = false;
+          this.applyPolledStatus(recharge.rechargeId, updated);
+        },
+        error: (error) => {
+          this.checkingStatus = false;
+          this.answerError = errorSentence(error);
+        }
+      })
+    );
+  }
+
+  /** §5.1.1 — only while THIS screen is open, on the cadence §6.2's table sets: every
+   *  3-5s for ~15s, then every 8-10s to ~90s, then nothing (the backend's own background
+   *  sweep, §5.1.2, carries on regardless of whether anyone is looking at this screen). */
+  private scheduleNextPoll(rechargeId: number): void {
+    this.clearPollTimer();
+    const recharge = this.current;
+    if (!recharge || recharge.rechargeId !== rechargeId || recharge.status !== 'PENDING') {
+      return;
+    }
+    const elapsedMs = this.pendingElapsedMs();
+    if (elapsedMs >= 90_000) {
+      return;
+    }
+    const delayMs = elapsedMs < 15_000 ? 4000 : 9000;
+    this.pollTimer = setTimeout(() => this.pollOnce(rechargeId), delayMs);
+  }
+
+  private pollOnce(rechargeId: number): void {
+    this.api.checkStatus(rechargeId).subscribe({
+      next: (updated) => this.applyPolledStatus(rechargeId, updated),
+      // A failed background poll is not shown as an error — the backend's own sweep
+      // will pick it back up, and "Check now" is right there if staff is watching.
+      error: () => this.scheduleNextPoll(rechargeId)
+    });
+  }
+
+  private applyPolledStatus(rechargeId: number, updated: RechargeResponse): void {
+    if (!this.held) {
+      return;
+    }
+    const index = this.held.recharges.findIndex((r) => r.rechargeId === rechargeId);
+    if (index === -1) {
+      return;
+    }
+    this.held = {
+      ...this.held,
+      recharges: this.held.recharges.map((r, i) => (i === index ? updated : r))
+    };
+    if (index === this.answeringIndex) {
+      this.advanceToUnresolved();
+    } else if (this.current?.rechargeId === rechargeId) {
+      this.scheduleNextPoll(rechargeId);
+    }
+  }
+
+  /**
+   * Skip straight past any recharge `submit()`/a poll already resolved — §6.1:
+   * "the screen advances exactly the way it does today when staff clicks Yes/No,
+   * because mechanically that's what happened. Staff does not have to click anything
+   * for an automatically-resolved recharge." Used on entering `waiting` (the common
+   * synchronous case, §5.0) and after every answer/poll, in case a later line resolved
+   * while an earlier one was being dealt with.
+   */
+  private advanceToUnresolved(): void {
+    this.clearPollTimer();
+    while (
+      this.held &&
+      this.answeringIndex < this.held.recharges.length &&
+      this.isResolved(this.held.recharges[this.answeringIndex])
+    ) {
+      this.answered.push(this.held.recharges[this.answeringIndex]);
+      this.answeringIndex += 1;
+    }
+    if (!this.held || this.answeringIndex >= this.held.recharges.length) {
+      this.startFresh();
+      return;
+    }
+    const recharge = this.held.recharges[this.answeringIndex];
+    if (recharge.status === 'PENDING') {
+      this.scheduleNextPoll(recharge.rechargeId);
+      // Only while a PENDING line is actually on screen — not for every `waiting`
+      // state, or every one of this file's existing tests would leave a 1-second
+      // interval running for the rest of the suite.
+      this.startTicking();
+    } else {
+      this.stopTicking();
+    }
+  }
+
+  private isResolved(recharge: RechargeResponse): boolean {
+    return recharge.status !== 'AWAITING_RECHARGE' && recharge.status !== 'PENDING';
+  }
+
+  private clearPollTimer(): void {
+    if (this.pollTimer) {
+      clearTimeout(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+
+  private startTicking(): void {
+    this.stopTicking();
+    this.tickTimer = setInterval(() => (this.pendingTick += 1), 1000);
+  }
+
+  private stopTicking(): void {
+    if (this.tickTimer) {
+      clearInterval(this.tickTimer);
+      this.tickTimer = null;
+    }
   }
 
   /**
@@ -982,7 +1155,18 @@ export class CounterComponent implements OnInit, OnDestroy {
 
   private afterAnswer(answered: RechargeResponse): void {
     this.answering = false;
-    this.answered.push(answered);
+    // The item just answered may be stale (e.g. a poll resolved it moments before the
+    // click landed) — splice the server's actual answer into `held` before advancing,
+    // the same way `applyPolledStatus` does, rather than trusting the local copy.
+    if (this.held) {
+      const index = this.held.recharges.findIndex((r) => r.rechargeId === answered.rechargeId);
+      if (index !== -1) {
+        this.held = {
+          ...this.held,
+          recharges: this.held.recharges.map((r, i) => (i === index ? answered : r))
+        };
+      }
+    }
     this.vendorRef = '';
     this.routeOverride = '';
     this.answerNeedsRoute = false;
@@ -990,11 +1174,7 @@ export class CounterComponent implements OnInit, OnDestroy {
 
     // One at a time: three recharges mean three calls and three outcomes. There is
     // deliberately no complete-all, because recharge 3 failing would roll back 1 and 2.
-    if (this.held && this.answeringIndex + 1 < this.held.recharges.length) {
-      this.answeringIndex += 1;
-      return;
-    }
-    this.startFresh();
+    this.advanceToUnresolved();
   }
 
   /**
@@ -1064,6 +1244,8 @@ export class CounterComponent implements OnInit, OnDestroy {
   }
 
   private startFresh(): void {
+    this.stopTicking();
+    this.clearPollTimer();
     this.state = 'entry';
     this.held = null;
     this.answered = [];

@@ -8,6 +8,7 @@ import {
 } from '../model/recharge.models';
 import { RechargeApiService } from '../services/recharge-api.service';
 import { errorSentence, isRouteFixable } from '../services/recharge-error';
+import { formatElapsed } from '../../shared/elapsed';
 
 /**
  * The worklist — artboard 4, "the leftover tray, not a queue".
@@ -47,6 +48,8 @@ export class WorklistComponent implements OnInit, OnDestroy {
   answerError = '';
   /** The failure is one a different route would fix, so the picker is called out. */
   answerNeedsRoute = false;
+  /** "Check now" on a stuck `PENDING` row (design-vendor-gateway.md §5.1/§6.2). */
+  checkingStatus = false;
 
   private readonly subscriptions = new Subscription();
 
@@ -80,8 +83,13 @@ export class WorklistComponent implements OnInit, OnDestroy {
           this.loading = false;
           this.awaiting = awaiting?.content ?? [];
           this.failures = failures?.content ?? [];
-          // A row that has been answered elsewhere must not stay selected.
-          if (this.selected && !this.awaiting.some((r) => r.rechargeId === this.selected!.rechargeId)) {
+          // A row that has been answered elsewhere must not stay selected. Checked
+          // across both trays now that a stuck-`PENDING` failures row is selectable
+          // too (§5.1/§6.2) — it used to only ever be an `awaiting` row.
+          const stillThere = [...this.awaiting, ...this.failures].some(
+            (r) => r.rechargeId === this.selected?.rechargeId
+          );
+          if (this.selected && !stillThere) {
             this.selected = null;
           }
           if (!this.selected && this.awaiting.length) {
@@ -122,6 +130,22 @@ export class WorklistComponent implements OnInit, OnDestroy {
       0
     );
     return paise / 100;
+  }
+
+  /**
+   * `/recharges/failures` is no longer homogeneously `FAILED` (design-vendor-gateway.md
+   * §5.1/§6.2) — a `PENDING` row joins it once it has sat unresolved past the 60-minute
+   * cutoff. The two kinds render as two panels: a genuine failure keeps its existing
+   * retry/refund flow on its own screen; a stuck `PENDING` row is picked up right here,
+   * the same "Check now" + override panel the counter's waiting state uses past the
+   * same cutoff.
+   */
+  get trueFailures(): RechargeWorkItemResponse[] {
+    return this.failures.filter((row) => row.status === 'FAILED');
+  }
+
+  get stuckPending(): RechargeWorkItemResponse[] {
+    return this.failures.filter((row) => row.status === 'PENDING');
   }
 
   select(row: RechargeWorkItemResponse): void {
@@ -209,6 +233,35 @@ export class WorklistComponent implements OnInit, OnDestroy {
     // Re-read rather than splice: a failure answered here moves between the two trays,
     // and the server is the only thing that knows which one it landed in.
     this.load();
+  }
+
+  /** Static here, unlike the counter's — by the time a row reaches this tray it is
+   *  always past the 60-minute cutoff, so there is no running countdown to show. */
+  get lastCheckedLabel(): string {
+    const checkedAt = this.selected?.statusCheckedAt;
+    return checkedAt ? formatElapsed(Date.now() - new Date(checkedAt).getTime()) : '';
+  }
+
+  /** The stuck-`PENDING` row's own ask-again button (design-vendor-gateway.md §5.1). */
+  checkNow(): void {
+    const row = this.selected;
+    if (!row || this.checkingStatus) {
+      return;
+    }
+    this.checkingStatus = true;
+    this.answerError = '';
+    this.subscriptions.add(
+      this.api.checkStatus(row.rechargeId).subscribe({
+        next: () => {
+          this.checkingStatus = false;
+          this.load();
+        },
+        error: (error) => {
+          this.checkingStatus = false;
+          this.answerError = errorSentence(error);
+        }
+      })
+    );
   }
 
   trackById(_index: number, row: RechargeWorkItemResponse): number {

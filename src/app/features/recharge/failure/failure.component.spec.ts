@@ -31,6 +31,10 @@ function item(overrides: Partial<RechargeWorkItemResponse> = {}): RechargeWorkIt
     rechargeAt: '2026-10-13T14:06:00',
     paymentId: 73485,
     failureReason: 'operator declined',
+    status: 'FAILED',
+    vendorStatus: null,
+    vendorMessage: null,
+    statusCheckedAt: null,
     ...overrides
   };
 }

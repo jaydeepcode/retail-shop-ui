@@ -226,7 +226,12 @@ export class FailureComponent implements OnInit, OnDestroy {
       return;
     }
     const found = rows.find((row) => row.rechargeId === this.rechargeId);
-    if (!found) {
+    // ⚠ `/recharges/failures` also carries a stuck-`PENDING` row now
+    // (design-vendor-gateway.md §5.1/§6.2) — that is the worklist's "Check now" +
+    // override panel, not this screen's retry/refund flow, which only ever makes
+    // sense for a genuine `FAILED` row. Treated the same as "not found" rather than
+    // pressed into service for a status it was never built for.
+    if (!found || found.status !== 'FAILED') {
       this.notAFailure = true;
       return;
     }

@@ -217,6 +217,17 @@ export class RechargeApiService {
     );
   }
 
+  /**
+   * Ask the vendor again for a `PENDING` row's outcome (design-vendor-gateway.md §5.1,
+   * §11) — the counter's foreground poll and a staff-triggered "Check now" both call
+   * this one endpoint. A no-op, not an error, on a row that already resolved.
+   */
+  checkStatus(rechargeId: number): Observable<RechargeResponse> {
+    return this.http.post<RechargeResponse>(
+      `${this.base}/recharges/${rechargeId}/check-status`, {}
+    );
+  }
+
   // -- 12-13. Resolving a failure ------------------------------------------
 
   /**

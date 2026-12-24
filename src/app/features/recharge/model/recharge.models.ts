@@ -41,8 +41,12 @@ export type {
  * `domain/RechargeStatus.java`, as it reaches the wire through
  * `FailureResolution.wireStatus` — so `RETRIED` and `REFUNDED` never appear here.
  * They arrive as `FAILED` carrying a `resolution`.
+ *
+ * `PENDING` — design-vendor-gateway.md §4 — is submitted to a vendor gateway, which
+ * replied `Pending` rather than a final outcome. Not terminal; resolved by a poll or a
+ * staff override into `COMPLETED`/`FAILED`, exactly like `AWAITING_RECHARGE` is today.
  */
-export type RechargeStatus = 'AWAITING_RECHARGE' | 'COMPLETED' | 'FAILED' | 'VOIDED';
+export type RechargeStatus = 'AWAITING_RECHARGE' | 'PENDING' | 'COMPLETED' | 'FAILED' | 'VOIDED';
 
 /** `domain/FailureResolution.java` — derived server-side, never stored. */
 export type FailureResolution = 'NONE' | 'RETRIED' | 'REFUNDED';
@@ -211,6 +215,26 @@ export interface RechargeResponse {
   statusChangedAt: string;
   /** Null for a backfilled or pre-cutover row — `CRE_BY` is null there by design. */
   staffName: string | null;
+  /**
+   * design-vendor-gateway.md §11/§6.1 — the three cheap, denormalized vendor fields.
+   * All three are `null` for any recharge no vendor route has ever touched.
+   *
+   * ⚠ `vendorStatus` is the vendor's OWN raw status text ("Pending", "Success" —
+   * `RechargeResponse.java`'s javadoc: "the raw vendor status string, for display"),
+   * not this app's `RechargeStatus` — never compare it case-sensitively against one
+   * of this union's values.
+   *
+   * ⚠ Neither `markCompleted` nor `markFailed` ever writes these three columns
+   * (`RechargeFulfilmentService.java:92-138,168-195` — only `markPending`/
+   * `recordVendorFault` do, at :255-297). So a recharge that resolves straight to
+   * `COMPLETED`/`FAILED` on its very first `submit()` — §5.0's majority case — carries
+   * none of them. They are only guaranteed set for a recharge that was `PENDING` at
+   * least once. See `history.component.ts`'s `isAuto` for what this means for the
+   * History screen's AUTO tag.
+   */
+  vendorStatus: string | null;
+  vendorMessage: string | null;
+  statusCheckedAt: string | null;
 }
 
 /** `response/SettlementLineResponse.java`. */
@@ -262,7 +286,17 @@ export interface TransactionResponse {
   credit: CreditSummaryResponse | null;
 }
 
-/** `response/RechargeWorkItemResponse.java` — a row of the leftover tray. */
+/**
+ * `response/RechargeWorkItemResponse.java` — a row of the leftover tray.
+ *
+ * ⚠ `status` — design-vendor-gateway.md §5.1/§6.2 — means this tray is no longer
+ * homogeneously `FAILED`: `GET /recharges/failures` also returns a `PENDING` row once
+ * it has sat unresolved past `RechargeGatewayService.PENDING_AUTO_POLL_CUTOFF_MINUTES`
+ * (60 minutes), automatic polling having stopped on it. `WorklistComponent` branches
+ * on this field — `FAILED` keeps the existing retry/refund flow, `PENDING` gets a
+ * "Check now" button and the same override buttons the counter's waiting state uses.
+ * A row from `/recharges/awaiting` is always `AWAITING_RECHARGE`.
+ */
 export interface RechargeWorkItemResponse {
   rechargeId: number;
   reference: string;
@@ -277,6 +311,11 @@ export interface RechargeWorkItemResponse {
   /** Present here but NOT on `RechargeResponse` — see the note on `HistoryPageResponse`. */
   paymentId: number;
   failureReason: string | null;
+  status: RechargeStatus;
+  /** Same three fields, same caveats, as `RechargeResponse` — see there. */
+  vendorStatus: string | null;
+  vendorMessage: string | null;
+  statusCheckedAt: string | null;
 }
 
 /** `response/NumberHintResponse.java`. */

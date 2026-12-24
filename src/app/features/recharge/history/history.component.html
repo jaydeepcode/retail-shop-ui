@@ -101,11 +101,20 @@
             <span class="did-sub">
               via {{ row.routeName }}<span *ngIf="!row.routeConfirmed"> — not confirmed yet</span>
             </span>
-            <span *ngIf="row.failureReason" class="did-reason">{{ row.failureReason }}</span>
+            <!-- A vendor-reported failure shows its own wording, quoted and attributed
+                 (§6.1) — a staff-typed one (none from this app's screens today, but V12
+                 predates them and a future screen might add one) stays unattributed. -->
+            <span *ngIf="row.failureReason && isAuto(row)" class="did-reason">
+              {{ row.routeName }}: &ldquo;{{ row.failureReason }}&rdquo;
+            </span>
+            <span *ngIf="row.failureReason && !isAuto(row)" class="did-reason">
+              {{ row.failureReason }}
+            </span>
             <span *ngIf="row.vendorRef" class="did-ref mono">ref {{ row.vendorRef }}</span>
           </td>
           <td>
             <span class="badge" [ngClass]="'badge-' + statusTone(row)">{{ statusLabel(row) }}</span>
+            <span *ngIf="isAuto(row)" class="badge badge-auto">AUTO</span>
             <!-- Artboard 7 puts "Shouldn't exist? Void it" here. It is deliberately absent:
                  /void moves the status but posts no reversing voucher, so the ledger would
                  overstate income. See the note under the table. -->

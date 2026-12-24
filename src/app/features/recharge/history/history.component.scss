@@ -214,6 +214,12 @@
   color: t.$ink-muted;
 }
 
+.badge-auto {
+  margin-left: 4px;
+  background: t.$primary-tint;
+  color: t.$primary-dark;
+}
+
 .table-foot {
   display: flex;
   align-items: center;

@@ -396,13 +396,24 @@
   <!-- ===================== WAITING — artboard 2 ===================== -->
   <ng-container *ngIf="state === 'waiting' && held as transaction">
 
-    <div class="counter-entry">
+    <div class="counter-entry" *ngIf="current as recharge">
 
       <!-- The big figure is the number to recharge, not the change: the change was dealt
            with on the payment side and does not need saying twice. -->
-      <section class="held" *ngIf="current as recharge" aria-labelledby="held-heading">
+      <section class="held" aria-labelledby="held-heading">
         <div class="held-main">
-          <h2 id="held-heading" class="held-kicker">Recharge this now</h2>
+          <!-- Artboards 2/2b/2c share this banner; only the kicker and the two notes
+               below change with the vendor's own status (§6.1). -->
+          <h2 id="held-heading" class="held-kicker" [class.is-stuck]="isStuck">
+            <span *ngIf="isPending" class="held-kicker-dot" [class.is-stuck]="isStuck"></span>
+            <ng-container *ngIf="!isPending">Recharge this now</ng-container>
+            <ng-container *ngIf="isPending && !isStuck">
+              Sent to {{ recharge.routeName }} — waiting for confirmation
+            </ng-container>
+            <ng-container *ngIf="isStuck">
+              Still waiting on {{ recharge.routeName }} — over an hour
+            </ng-container>
+          </h2>
 
           <!-- Grouped 4-3-3 so it can be read off without losing your place, and rendered
                as adjacent spans with no whitespace between them, so selecting it still
@@ -455,36 +466,108 @@
         </div>
       </section>
 
-      <p class="held-note">
+      <!-- the middle note — what to do, or why nothing is needed from you -->
+      <p *ngIf="!isPending" class="held-note">
         Go and do it in the operator's app now, then come back here. This screen stays as it
         is until you answer.
       </p>
+      <p *ngIf="isPending && !isStuck" class="held-note">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#19653A"
+             stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <path d="M9 3v6l4 2"/><circle cx="9" cy="9" r="7"/>
+        </svg>
+        <span>{{ recharge.routeName }} is doing this recharge automatically — there is
+          nothing for you to do. This screen updates itself the moment they confirm.</span>
+      </p>
+      <p *ngIf="isStuck" class="held-note">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#56606F"
+             stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <circle cx="9" cy="9" r="7"/><path d="M6.5 9h5"/>
+        </svg>
+        <span>Automatic checking stopped at the one-hour mark — {{ recharge.routeName }}'s
+          own usual answer takes about a minute, so this is genuinely unusual. Ask again
+          whenever you like, or check their portal directly.</span>
+      </p>
 
-      <p class="held-why">
+      <!-- the secondary note — why this is a state, not a dialog; why not a spinner;
+           or, once stuck, the worklist pointer (artboard 2c's own text) -->
+      <p *ngIf="!isPending" class="held-why">
         <span class="held-why-label">Why not a pop-up</span>
         <span>You have to leave this app to do the recharge. A dialog would sit on top of
           everything while you were away, and you would come back unsure whether it was still
           live. This is the counter in a second state, not a window over it.</span>
       </p>
+      <p *ngIf="isPending && !isStuck" class="held-why">
+        <span class="held-why-label">Why not a spinner</span>
+        <span>Nobody has to leave this app now, but it still isn't a dialog. A spinner that
+          blocks the screen would stop you serving the next customer while
+          {{ recharge.routeName }} takes its time; this is the counter in a second state,
+          same as the manual version, just resolving itself.</span>
+      </p>
+      <p *ngIf="isStuck" class="held-why">
+        <span class="held-why-label">Also on the Worklist</span>
+        <span>This recharge joined the Worklist's unresolved tray the moment it passed an
+          hour, so it is not relying on anyone still having this screen open.</span>
+        <a routerLink="../worklist" class="btn btn-small">Open Worklist</a>
+      </p>
     </div>
 
     <div class="counter-side">
       <section class="card card-grow" aria-labelledby="answer-heading" *ngIf="current as recharge">
-        <h2 id="answer-heading" class="answer-heading">Did it go through?</h2>
+        <h2 id="answer-heading" class="answer-heading" *ngIf="!isPending">Did it go through?</h2>
+
+        <!-- artboards 2b/2c — the vendor's own status, and the way to ask again -->
+        <ng-container *ngIf="isPending">
+          <div class="vendor-status" [class.is-stuck]="isStuck">
+            <div class="vendor-status-main">
+              <div class="vendor-status-text">
+                {{ recharge.routeName }} {{ isStuck ? 'still ' : '' }}says:
+                {{ recharge.vendorStatus || 'Pending' }}
+              </div>
+              <div class="vendor-status-sub">
+                <ng-container *ngIf="!isStuck && !isPastForegroundWindow">
+                  checking again in a few seconds
+                </ng-container>
+                <ng-container *ngIf="isStuck || isPastForegroundWindow">
+                  last checked {{ lastCheckedLabel }} ago
+                </ng-container>
+              </div>
+            </div>
+            <div class="vendor-status-timer" *ngIf="!isStuck && !isPastForegroundWindow">
+              {{ elapsedLabel }}
+            </div>
+          </div>
+
+          <button type="button" class="check-now" [class.is-prominent]="isStuck"
+                  [disabled]="checkingStatus" (click)="checkNow()">
+            {{ checkingStatus ? 'Checking…' : 'Check now' }}
+          </button>
+
+          <hr class="rule">
+
+          <h3 class="answer-heading">Already know the answer?</h3>
+        </ng-container>
 
         <button type="button" class="answer answer-yes" [disabled]="answering"
                 aria-keyshortcuts="F8" (click)="markDone()">
           <span class="answer-main">
             <span class="answer-title">Yes — via {{ routeOverride ? routeNameOf(routeOverride) : recharge.routeName }}</span>
-            <span class="answer-sub">the usual connection for {{ recharge.operatorName }}</span>
+            <span class="answer-sub">
+              <ng-container *ngIf="!isPending">the usual connection for {{ recharge.operatorName }}</ng-container>
+              <ng-container *ngIf="isPending && !isStuck">mark it done yourself, ahead of the automatic check</ng-container>
+              <ng-container *ngIf="isStuck">if you've confirmed it on their portal yourself</ng-container>
+            </span>
           </span>
           <span class="keycap keycap-on-dark" aria-hidden="true">F8</span>
         </button>
 
         <!-- The route rides on "yes" — it is the first moment anyone knows which
              connection was used, and an override is 2 recharges in six months, so it
-             is one small line rather than a control of its own. -->
-        <div class="route-switch" [class.is-called-out]="answerNeedsRoute" *ngIf="otherRoutes.length">
+             is one small line rather than a control of its own. Not offered while
+             pending — artboards 2b/2c carry no route picker, the vendor's own route
+             already being fixed. -->
+        <div class="route-switch" [class.is-called-out]="answerNeedsRoute"
+             *ngIf="otherRoutes.length && !isPending">
           <label for="counter-route">Had to use a different connection?</label>
           <select id="counter-route" [(ngModel)]="routeOverride">
             <option value="">{{ recharge.routeName }} — the usual</option>
@@ -504,20 +587,44 @@
         <hr class="rule">
 
         <div class="field">
-          <label for="counter-vendor-ref">Operator's reference <span class="optional">— optional</span></label>
-          <input id="counter-vendor-ref" class="pay-input mono" type="text" autocomplete="off"
-                 placeholder="paste if the app gave one" [(ngModel)]="vendorRef">
+          <label for="counter-vendor-ref">
+            <ng-container *ngIf="!isPending">Operator's reference <span class="optional">— optional</span></ng-container>
+            <ng-container *ngIf="isPending">{{ recharge.routeName }}'s reference</ng-container>
+          </label>
+          <!-- ⚠ Two elements, not one `[disabled]` binding: `ngModel`'s own internal
+               control actively re-asserts "enabled" on every check (Angular forms'
+               `setDisabledState`, called unconditionally since v15), which overwrites
+               a `[disabled]`/`[attr.disabled]` binding set any other way. Simplest fix
+               that doesn't fight the forms module — this field is never typed into
+               while pending anyway. -->
+          <input *ngIf="!isPending" id="counter-vendor-ref" class="pay-input mono" type="text"
+                 autocomplete="off" placeholder="paste if the app gave one" [(ngModel)]="vendorRef">
+          <input *ngIf="isPending" id="counter-vendor-ref" class="pay-input mono" type="text"
+                 disabled placeholder="fills in automatically once they confirm" [value]="vendorRef">
         </div>
 
         <p *ngIf="answerError" class="entry-error" role="alert">{{ answerError }}</p>
 
+        <!-- artboards 2b/2c's financial invariant — never re-derived, just stated -->
+        <p *ngIf="isPending" class="vendor-invariant">
+          Nothing posts to the float or the commission while this says Pending. That only
+          happens the moment it says Completed — by {{ recharge.routeName }}'s own answer,
+          never by a guess here.
+        </p>
+
         <div class="pay-foot">
-          <div class="set-aside">
+          <div class="set-aside" *ngIf="!isStuck">
             <div>
               <p class="set-aside-title">Someone else is waiting?</p>
               <p class="set-aside-sub">
-                Set {{ setAsideCount === 1 ? 'this' : 'these ' + setAsideCount }} aside and serve
-                them. It moves to the worklist.
+                <ng-container *ngIf="!isPending">
+                  Set {{ setAsideCount === 1 ? 'this' : 'these ' + setAsideCount }} aside and serve
+                  them. It moves to the worklist.
+                </ng-container>
+                <ng-container *ngIf="isPending">
+                  Set {{ setAsideCount === 1 ? 'this' : 'these ' + setAsideCount }} aside and serve
+                  them. It keeps checking on its own in the worklist.
+                </ng-container>
               </p>
             </div>
             <button type="button" class="btn btn-small" (click)="setAside()">

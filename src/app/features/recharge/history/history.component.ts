@@ -86,6 +86,11 @@ export class HistoryComponent implements OnInit, OnDestroy {
     { value: 'COMPLETED', label: 'Done' },
     { value: 'AWAITING_RECHARGE', label: 'Waiting' },
     { value: 'FAILED', label: 'Failed' }
+    // ⚠ No "Pending" option. §6.2's entire point is that a `PENDING` row resolves in
+    // about a minute or gets picked up manually — by the time anyone is filtering
+    // history for it, it would read as an empty filter almost every time. A `PENDING`
+    // row can still reach this screen (nothing excludes it from `/history`), so the
+    // rendering below handles it honestly; only the filter chip is left out.
   ];
 
   private readonly numberProbe = new Subject<void>();
@@ -206,12 +211,19 @@ export class HistoryComponent implements OnInit, OnDestroy {
     this.load();
   }
 
-  /** The badge wording of artboard 7: DONE / WAITING / FAILED / VOIDED. */
+  /** The badge wording of artboard 7: DONE / WAITING / FAILED / VOIDED.
+   *
+   * ⚠ `PENDING` is not one of artboard 7's four — no example row there is mid-flight
+   * with a vendor. Bucketed with `AWAITING_RECHARGE`'s "WAITING" rather than given its
+   * own badge: both mean "not resolved yet" from this screen's distance, and the two
+   * never need telling apart here the way the counter's waiting state tells them apart.
+   */
   statusLabel(row: RechargeResponse): string {
     switch (row.status) {
       case 'COMPLETED':
         return 'DONE';
       case 'AWAITING_RECHARGE':
+      case 'PENDING':
         return 'WAITING';
       case 'VOIDED':
         return 'VOIDED';
@@ -225,12 +237,46 @@ export class HistoryComponent implements OnInit, OnDestroy {
       case 'COMPLETED':
         return 'ok';
       case 'AWAITING_RECHARGE':
+      case 'PENDING':
         return 'warn';
       case 'FAILED':
         return 'bad';
       case 'VOIDED':
         return 'muted';
     }
+  }
+
+  /**
+   * The blue AUTO tag (History.dc.html's two new rows, §6.1) — a vendor resolved this
+   * one, nobody clicked Yes/No.
+   *
+   * ⚠ JUDGMENT CALL, documented rather than guessed around: `markCompleted`/
+   * `markFailed` never write `vendorStatus`/`vendorMessage`/`statusCheckedAt`
+   * (`RechargeFulfilmentService.java:92-138,168-195` — only `markPending`/
+   * `recordVendorFault` do). So a recharge the vendor resolved SYNCHRONOUSLY on its
+   * first `submit()` — §5.0's majority case — carries none of those three fields,
+   * indistinguishable on the wire from a staff click. What this method can detect:
+   *
+   *   - `FAILED`: `failureReason` — reliably, because nothing in `shop-web` ever sends
+   *     a staff-typed reason (`counter.component.ts`/`worklist.component.ts` both call
+   *     `fail()` with `{}`), so a non-null reason can only be the vendor's own wording
+   *     (`A1TopupGateway.java:176`'s `opid`), arriving via `markFailed`'s `reason`
+   *     parameter — NOT via the `vendorMessage` column, despite that field's name.
+   *   - `COMPLETED`: only `vendorStatus`/`statusCheckedAt` being non-null, which is
+   *     true for a row that was `PENDING` at least once before resolving. A
+   *     synchronously-completed row is under-tagged — this screen has no field left
+   *     to tell it apart from a manual "Yes". Flagged in the build log rather than
+   *     invented around (e.g. `vendorRef` alone would also catch a staff-typed
+   *     optional reference, which is not the same fact).
+   */
+  isAuto(row: RechargeResponse): boolean {
+    if (row.status === 'FAILED') {
+      return !!row.failureReason;
+    }
+    if (row.status === 'COMPLETED') {
+      return row.vendorStatus != null || row.statusCheckedAt != null;
+    }
+    return false;
   }
 
   trackById(_index: number, row: RechargeResponse): number {

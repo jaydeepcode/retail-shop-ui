@@ -55,15 +55,15 @@
     </section>
 
     <!-- failed, not yet sorted out -->
-    <section *ngIf="failures.length" class="panel panel-bad" aria-labelledby="failures-heading">
+    <section *ngIf="trueFailures.length" class="panel panel-bad" aria-labelledby="failures-heading">
       <h2 id="failures-heading" class="panel-head panel-head-bad">
         Failed, not yet sorted out
         <span class="panel-count">
-          {{ failures.length }} — ₹{{ failuresHeld | number: '1.2-2' }} of their money still with us
+          {{ trueFailures.length }} — ₹{{ failuresHeld | number: '1.2-2' }} of their money still with us
         </span>
       </h2>
       <ul class="rows">
-        <li *ngFor="let row of failures; trackBy: trackById">
+        <li *ngFor="let row of trueFailures; trackBy: trackById">
           <div class="row row-static">
             <span class="row-main">
               <span class="mono row-number" [attr.aria-label]="row.number"><span
@@ -79,6 +79,35 @@
             </span>
             <a class="btn btn-small" [routerLink]="['..', 'worklist', row.rechargeId]">Sort it out</a>
           </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- stuck PENDING, past the 60-minute automatic-polling cutoff (§5.1/§6.2) — not a
+         failure, so it is picked up here rather than sent to the retry/refund screen. -->
+    <section *ngIf="stuckPending.length" class="panel panel-bad" aria-labelledby="stuck-heading">
+      <h2 id="stuck-heading" class="panel-head panel-head-bad">
+        Not confirmed in over an hour
+        <span class="panel-count">{{ stuckPending.length }}</span>
+      </h2>
+      <ul class="rows">
+        <li *ngFor="let row of stuckPending; trackBy: trackById">
+          <button type="button" class="row" [class.is-current]="selected?.rechargeId === row.rechargeId"
+                  [attr.aria-pressed]="selected?.rechargeId === row.rechargeId"
+                  (click)="select(row)">
+            <span class="row-main">
+              <span class="mono row-number" [attr.aria-label]="row.number"><span
+                *ngFor="let group of row.number | numberGroups: row.serviceType"
+                class="digit-group">{{ group }}</span></span>
+              <span class="row-sub">
+                {{ row.operatorName }} · still Pending · money taken {{ row.rechargeAt | date: 'HH:mm' }}
+              </span>
+            </span>
+            <span class="row-money">
+              <span class="mono row-amount">₹{{ row.amount | number: '1.2-2' }}</span>
+              <span *ngIf="row.surcharge" class="mono row-surcharge">+ ₹{{ row.surcharge | number: '1.2-2' }} ours</span>
+            </span>
+          </button>
         </li>
       </ul>
     </section>
@@ -110,7 +139,27 @@
 
       <hr class="rule">
 
-      <h3 class="answer-heading">Did it go through?</h3>
+      <!-- artboard 2c's own right panel, reused: a stuck row is picked up the same way
+           the counter's waiting state would, past the same 60-minute cutoff. -->
+      <ng-container *ngIf="row.status === 'PENDING'">
+        <div class="vendor-status is-stuck">
+          <div class="vendor-status-main">
+            <div class="vendor-status-text">
+              {{ routeNameOf(row.routeCode) }} still says: {{ row.vendorStatus || 'Pending' }}
+            </div>
+            <div class="vendor-status-sub">last checked {{ lastCheckedLabel }} ago</div>
+          </div>
+        </div>
+        <button type="button" class="check-now is-prominent" [disabled]="checkingStatus"
+                (click)="checkNow()">
+          {{ checkingStatus ? 'Checking…' : 'Check now' }}
+        </button>
+        <hr class="rule">
+      </ng-container>
+
+      <h3 class="answer-heading">
+        {{ row.status === 'PENDING' ? 'Already know the answer?' : 'Did it go through?' }}
+      </h3>
 
       <button type="button" class="answer answer-yes" [disabled]="answering"
               aria-keyshortcuts="F8" (click)="markDone()">
@@ -118,12 +167,18 @@
           <span class="answer-title">
             Yes — via {{ routeOverride ? routeNameOf(routeOverride) : routeNameOf(row.routeCode) }}
           </span>
-          <span class="answer-sub">the usual connection for {{ row.operatorName }}</span>
+          <span class="answer-sub">
+            <ng-container *ngIf="row.status !== 'PENDING'">the usual connection for {{ row.operatorName }}</ng-container>
+            <ng-container *ngIf="row.status === 'PENDING'">if you've confirmed it on their portal yourself</ng-container>
+          </span>
         </span>
         <span class="keycap keycap-on-dark" aria-hidden="true">F8</span>
       </button>
 
-      <div class="route-switch" [class.is-called-out]="answerNeedsRoute" *ngIf="otherRoutes.length">
+      <!-- No route picker while pending — same as the counter's waiting state; the
+           vendor's own route is already fixed. -->
+      <div class="route-switch" [class.is-called-out]="answerNeedsRoute"
+           *ngIf="otherRoutes.length && row.status !== 'PENDING'">
         <label [attr.for]="'worklist-route'">Had to use a different connection?</label>
         <select id="worklist-route" [(ngModel)]="routeOverride">
           <option value="">{{ routeNameOf(row.routeCode) }} — the usual</option>
@@ -142,13 +197,31 @@
 
       <div class="field">
         <label for="worklist-vendor-ref">
-          Operator's reference <span class="optional">— optional</span>
+          <ng-container *ngIf="row.status !== 'PENDING'">
+            Operator's reference <span class="optional">— optional</span>
+          </ng-container>
+          <ng-container *ngIf="row.status === 'PENDING'">
+            {{ routeNameOf(row.routeCode) }}'s reference
+          </ng-container>
         </label>
-        <input id="worklist-vendor-ref" class="pay-input mono" type="text" autocomplete="off"
-               placeholder="paste if the app gave one" [(ngModel)]="vendorRef">
+        <!-- ⚠ Two elements, not one `[disabled]` binding — see the counter's own note:
+             `ngModel`'s internal control re-asserts "enabled" on every check, which
+             overwrites a `[disabled]`/`[attr.disabled]` binding set any other way. -->
+        <input *ngIf="row.status !== 'PENDING'" id="worklist-vendor-ref" class="pay-input mono"
+               type="text" autocomplete="off" placeholder="paste if the app gave one"
+               [(ngModel)]="vendorRef">
+        <input *ngIf="row.status === 'PENDING'" id="worklist-vendor-ref" class="pay-input mono"
+               type="text" disabled placeholder="fills in automatically once they confirm"
+               [value]="vendorRef">
       </div>
 
       <p *ngIf="answerError" class="entry-error" role="alert">{{ answerError }}</p>
+
+      <p *ngIf="row.status === 'PENDING'" class="vendor-invariant">
+        Nothing posts to the float or the commission while this says Pending. That only
+        happens the moment it says Completed — by {{ routeNameOf(row.routeCode) }}'s own
+        answer, never by a guess here.
+      </p>
 
       <p class="pickup-note">
         The same two buttons as the counter, so there is one thing to learn and not two.
@@ -160,8 +233,13 @@
       <p class="pickup-empty">Pick a row on the left to answer it.</p>
     </section>
 
-    <!-- Only failures are left, and they are resolved on their own screen. -->
-    <section *ngIf="!selected && !awaiting.length" class="panel panel-pad">
+    <!-- Nothing set aside, but a stuck row is — picked up right here, not on its own screen. -->
+    <section *ngIf="!selected && !awaiting.length && stuckPending.length" class="panel panel-pad">
+      <p class="pickup-empty">Pick one of the stuck rows on the left to check on it.</p>
+    </section>
+
+    <!-- Only genuine failures are left, and they are resolved on their own screen. -->
+    <section *ngIf="!selected && !awaiting.length && !stuckPending.length" class="panel panel-pad">
       <p class="pickup-empty">
         Nothing is waiting to be done. The failures on the left are sorted out one at a time,
         on their own screen.

@@ -108,6 +108,96 @@
   }
 }
 
+// ---------------------------------------------------------------- vendor-pending (§6)
+
+// Artboards 2b/2c's status box and "Check now" — shared by the counter's waiting
+// state and the worklist's stuck-PENDING pickup panel (artboard 2c's own text: "the
+// row also joins the Worklist", reusing this same right-hand panel rather than a
+// second one). Same mechanical reason as `.answer*` above.
+
+.vendor-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: 5px;
+  background: #fff3df;
+  border: 1px solid #e3a857;
+
+  &.is-stuck {
+    background: t.$surface-sunk;
+    border-color: t.$border-light;
+  }
+}
+
+.vendor-status-main {
+  flex-grow: 1;
+}
+
+.vendor-status-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: #6e3c00;
+
+  .vendor-status.is-stuck & {
+    color: t.$ink-muted;
+  }
+}
+
+.vendor-status-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #6e3c00;
+
+  .vendor-status.is-stuck & {
+    color: t.$ink-muted;
+  }
+}
+
+.vendor-status-timer {
+  font-family: t.$mono;
+  font-size: 22px;
+  font-weight: 600;
+  color: #6e3c00;
+}
+
+.check-now {
+  align-self: flex-start;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 4px;
+  border: 1px solid t.$border;
+  background: t.$surface;
+  color: t.$ink-muted;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+
+  &.is-prominent {
+    height: 48px;
+    border: 2px solid t.$primary;
+    background: t.$primary-tint;
+    color: t.$primary-dark;
+    font-size: 15px;
+  }
+}
+
+.vendor-invariant {
+  margin: 0;
+  padding: 13px 15px;
+  border-radius: 4px;
+  background: #f2f7f4;
+  border: 1px solid #cbe2d5;
+  font-size: 12px;
+  color: #19653a;
+}
+
 // ---------------------------------------------------------------- keyboard hints
 
 .keycap {

@@ -42,6 +42,10 @@ function item(overrides: Partial<RechargeWorkItemResponse> = {}): RechargeWorkIt
     rechargeAt: '2026-10-13T14:06:00',
     paymentId: 73485,
     failureReason: null,
+    status: 'AWAITING_RECHARGE',
+    vendorStatus: null,
+    vendorMessage: null,
+    statusCheckedAt: null,
     ...overrides
   };
 }
@@ -114,7 +118,10 @@ describe('WorklistComponent', () => {
   });
 
   it('sums the money held across both trays', () => {
-    load([item({ amount: 398, surcharge: 0 })], [item({ rechargeId: 99060, amount: 240, surcharge: 10 })]);
+    load(
+      [item({ amount: 398, surcharge: 0 })],
+      [item({ rechargeId: 99060, amount: 240, surcharge: 10, status: 'FAILED' })]
+    );
     expect(worklist.heldHere).toBe(648);
     expect(worklist.failuresHeld).toBe(250);
   });
@@ -153,9 +160,82 @@ describe('WorklistComponent', () => {
   });
 
   it('links a failure through to its own screen rather than resolving it here', () => {
-    load([], [item({ rechargeId: 99060, failureReason: 'operator declined' })]);
+    load([], [item({ rechargeId: 99060, failureReason: 'operator declined', status: 'FAILED' })]);
     const link = fixture.nativeElement.querySelector('a.btn-small') as HTMLAnchorElement;
     expect(link.textContent?.trim()).toBe('Sort it out');
+    expect(link.getAttribute('href')).toContain('99060');
+  });
+
+  // ------------------------------------------------- stuck PENDING (§5.1/§6.2)
+
+  it('picks up a stuck PENDING row here, not via a link to its own screen', () => {
+    load([], [item({
+      rechargeId: 99061,
+      status: 'PENDING',
+      vendorStatus: 'Pending',
+      statusCheckedAt: new Date(Date.now() - 65 * 60_000).toISOString()
+    })]);
+
+    // No "Sort it out" link for this one — it is clicked directly, like an awaiting row.
+    expect(fixture.nativeElement.querySelector('a.btn-small')).toBeNull();
+    const row = fixture.nativeElement.querySelector('.rows button.row') as HTMLButtonElement;
+    expect(row).toBeTruthy();
+
+    row.click();
+    fixture.detectChanges();
+
+    expect(worklist.selected?.rechargeId).toBe(99061);
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Already know the answer?');
+    expect(text).not.toContain('Did it go through?');
+    expect(fixture.nativeElement.querySelector('.check-now.is-prominent')).toBeTruthy();
+    const ref = fixture.nativeElement.querySelector('#worklist-vendor-ref') as HTMLInputElement;
+    expect(ref.disabled).toBe(true);
+  });
+
+  it('asks the vendor again on "Check now" and re-reads both trays', () => {
+    load([], [item({
+      rechargeId: 99061,
+      status: 'PENDING',
+      vendorStatus: 'Pending',
+      statusCheckedAt: new Date(Date.now() - 65 * 60_000).toISOString()
+    })]);
+    (fixture.nativeElement.querySelector('.rows button.row') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    worklist.checkNow();
+    const check = http.expectOne(`${base}/recharges/99061/check-status`);
+    expect(check.request.body).toEqual({});
+    check.flush({ status: 'PENDING' });
+
+    // checkNow() re-reads both trays, same as any other answer.
+    http.expectOne((r) => r.url === `${base}/recharges/awaiting`).flush(pageOf([]));
+    http.expectOne((r) => r.url === `${base}/recharges/failures`).flush(pageOf([
+      item({
+        rechargeId: 99061,
+        status: 'PENDING',
+        vendorStatus: 'Pending',
+        statusCheckedAt: new Date().toISOString()
+      })
+    ]));
+    fixture.detectChanges();
+
+    expect(worklist.stuckPending.length).toBe(1);
+  });
+
+  it('still routes a genuine failure to its own screen, unchanged', () => {
+    load([], [
+      item({ rechargeId: 99060, failureReason: 'operator declined', status: 'FAILED' }),
+      item({
+        rechargeId: 99061,
+        status: 'PENDING',
+        vendorStatus: 'Pending',
+        statusCheckedAt: new Date(Date.now() - 65 * 60_000).toISOString()
+      })
+    ]);
+    expect(worklist.trueFailures.map((r) => r.rechargeId)).toEqual([99060]);
+    expect(worklist.stuckPending.map((r) => r.rechargeId)).toEqual([99061]);
+    const link = fixture.nativeElement.querySelector('a.btn-small') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toContain('99060');
   });
 });

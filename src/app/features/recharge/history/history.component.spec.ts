@@ -42,6 +42,9 @@ function row(overrides: Partial<RechargeResponse> = {}): RechargeResponse {
     rechargeAt: '2026-10-05T14:06:00',
     statusChangedAt: '2026-10-05T14:07:00',
     staffName: 'counterstaff',
+    vendorStatus: null,
+    vendorMessage: null,
+    statusCheckedAt: null,
     ...overrides
   };
 }
@@ -188,6 +191,46 @@ describe('HistoryComponent', () => {
       'FAILED · REFUNDED'
     );
     expect(history.statusLabel(row({ status: 'FAILED', resolution: 'NONE' }))).toBe('FAILED');
+  });
+
+  // ------------------------------------------------- the AUTO tag (§6.1)
+
+  it('tags a vendor-resolved failure AUTO, from failureReason alone', () => {
+    // ⚠ Reliable precisely because nothing in shop-web ever sends a staff-typed reason
+    // (counter.component.ts/worklist.component.ts both call fail() with {}) — see
+    // isAuto's own comment.
+    const autoFailed = row({ status: 'FAILED', failureReason: 'Operator Down' });
+    const manualFailed = row({ status: 'FAILED', failureReason: null });
+    expect(history.isAuto(autoFailed)).toBe(true);
+    expect(history.isAuto(manualFailed)).toBe(false);
+  });
+
+  it('tags a vendor-resolved completion AUTO only when it passed through PENDING', () => {
+    const viaPoll = row({ status: 'COMPLETED', vendorStatus: 'Pending', statusCheckedAt: '2026-10-05T16:40:00' });
+    const manual = row({ status: 'COMPLETED', vendorStatus: null, statusCheckedAt: null });
+    expect(history.isAuto(viaPoll)).toBe(true);
+    expect(history.isAuto(manual)).toBe(false);
+  });
+
+  it('renders the AUTO badge next to the status badge, and the vendor-worded reason quoted', () => {
+    respond(page([
+      row({
+        rechargeId: 99060,
+        status: 'FAILED',
+        failureReason: 'Operator Down',
+        routeName: 'A1Topup'
+      })
+    ], ['2026-27']));
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('AUTO');
+    expect(text).toContain('A1Topup: “Operator Down”');
+    expect(fixture.nativeElement.querySelector('.badge-auto')).toBeTruthy();
+  });
+
+  it('leaves a manually-resolved row exactly as it renders today — no tag, no change', () => {
+    respond(page([row({ status: 'COMPLETED' })], ['2026-27']));
+    expect(fixture.nativeElement.querySelector('.badge-auto')).toBeNull();
   });
 
   it('resets to page one when a filter changes', () => {

@@ -74,7 +74,10 @@ function transaction(overrides: Partial<TransactionResponse> = {}): TransactionR
         failureReason: null,
         rechargeAt: '2026-10-13T14:06:00',
         statusChangedAt: '2026-10-13T14:06:00',
-        staffName: 'counterstaff'
+        staffName: 'counterstaff',
+        vendorStatus: null,
+        vendorMessage: null,
+        statusCheckedAt: null
       }
     ],
     settlementLines: [
@@ -387,7 +390,11 @@ describe('CounterComponent', () => {
 
     expect(counter.current!.rechargeId).toBe(99051);
     counter.markDone();
-    http.expectOne(`${base}/recharges/99051/complete`).flush(two.recharges[0]);
+    // ⚠ The flushed body must actually be resolved — `complete()` means the server moved
+    // this to `COMPLETED`, and the screen now advances off that status rather than off
+    // the mere fact a response arrived (§6.1: "mechanically that's what happened").
+    http.expectOne(`${base}/recharges/99051/complete`)
+      .flush({ ...two.recharges[0], status: 'COMPLETED' });
     fixture.detectChanges();
 
     // The second one is now in hand — and nothing was sent for it until the first answered.
@@ -395,8 +402,98 @@ describe('CounterComponent', () => {
     expect(counter.current!.rechargeId).toBe(99052);
 
     counter.markDone();
-    http.expectOne(`${base}/recharges/99052/complete`).flush(two.recharges[1]);
+    http.expectOne(`${base}/recharges/99052/complete`)
+      .flush({ ...two.recharges[1], status: 'COMPLETED' });
     fixture.detectChanges();
+    expect(counter.state).toBe('entry');
+  });
+
+  // ------------------------------------------------- vendor-pending (§6)
+
+  it('advances straight past a recharge the vendor already resolved, with no Yes/No panel shown', () => {
+    addJioLine();
+    counter.takePayment();
+    const resolved = transaction();
+    resolved.recharges = [{ ...resolved.recharges[0], status: 'COMPLETED', vendorRef: '5977763' }];
+    http.expectOne(`${base}/transactions`).flush(resolved);
+    fixture.detectChanges();
+
+    // Resolved on the very same response — the waiting state never shows at all.
+    expect(counter.state).toBe('entry');
+    expect(fixture.nativeElement.querySelector('.answer-heading')).toBeNull();
+  });
+
+  it('shows the vendor status line and Check now, not the manual heading, while PENDING', () => {
+    addJioLine();
+    counter.takePayment();
+    const pending = transaction();
+    pending.recharges = [{
+      ...pending.recharges[0],
+      status: 'PENDING',
+      vendorStatus: 'Pending',
+      statusChangedAt: new Date().toISOString()
+    }];
+    http.expectOne(`${base}/transactions`).flush(pending);
+    fixture.detectChanges();
+
+    expect(counter.isPending).toBe(true);
+    expect(counter.isStuck).toBe(false);
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('waiting for confirmation');
+    expect(text).toContain('Check now');
+    expect(text).toContain('Already know the answer?');
+    expect(text).not.toContain('Did it go through?');
+    const ref = fixture.nativeElement.querySelector('#counter-vendor-ref') as HTMLInputElement;
+    expect(ref.disabled).toBe(true);
+
+    // Leaves a live foreground-poll timer running (elapsed < 90s) — torn down explicitly
+    // rather than left for the rest of the suite.
+    fixture.destroy();
+  });
+
+  it('shows the stuck layout once PENDING has sat over an hour, with no set-aside box', () => {
+    addJioLine();
+    counter.takePayment();
+    const stuck = transaction();
+    const overAnHourAgo = new Date(Date.now() - 65 * 60_000).toISOString();
+    stuck.recharges = [{
+      ...stuck.recharges[0],
+      status: 'PENDING',
+      vendorStatus: 'Pending',
+      statusChangedAt: overAnHourAgo,
+      statusCheckedAt: overAnHourAgo
+    }];
+    http.expectOne(`${base}/transactions`).flush(stuck);
+    fixture.detectChanges();
+
+    expect(counter.isStuck).toBe(true);
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('over an hour');
+    expect(text).toContain('Also on the Worklist');
+    expect(text).not.toContain('Someone else is waiting?');
+    expect(fixture.nativeElement.querySelector('.check-now.is-prominent')).toBeTruthy();
+  });
+
+  it('calls check-status for "Check now" and advances once it resolves', () => {
+    addJioLine();
+    counter.takePayment();
+    const stuck = transaction();
+    const overAnHourAgo = new Date(Date.now() - 65 * 60_000).toISOString();
+    stuck.recharges = [{
+      ...stuck.recharges[0],
+      status: 'PENDING',
+      vendorStatus: 'Pending',
+      statusChangedAt: overAnHourAgo,
+      statusCheckedAt: overAnHourAgo
+    }];
+    http.expectOne(`${base}/transactions`).flush(stuck);
+    fixture.detectChanges();
+
+    counter.checkNow();
+    const request = http.expectOne(`${base}/recharges/99051/check-status`);
+    request.flush({ ...stuck.recharges[0], status: 'COMPLETED' });
+    fixture.detectChanges();
+
     expect(counter.state).toBe('entry');
   });
 

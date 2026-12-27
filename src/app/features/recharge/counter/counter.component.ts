@@ -138,6 +138,15 @@ export class CounterComponent implements OnInit, OnDestroy {
    *  resolves, or this screen leaves `waiting`, so it never outlives what it was polling. */
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
 
+  // -- the confirm hold (next-session-vendor-gateway-manual-fallback.md §1) ----------
+  /** True while showing the brief, skippable pause after a line resolved with nobody
+   *  clicking anything — a synchronous vendor reply, or a poll. Never set for a line
+   *  staff answered themselves with F8/F9: they already know the outcome. */
+  isHolding = false;
+  holdSecondsLeft = 0;
+  private holdTimer: ReturnType<typeof setInterval> | null = null;
+  private pendingAfterHold: (() => void) | null = null;
+
   @ViewChild('numberField') numberField?: ElementRef<HTMLInputElement>;
   @ViewChild('amountField') amountField?: ElementRef<HTMLInputElement>;
   @ViewChild('connectionField') connectionField?: ElementRef<HTMLInputElement>;
@@ -236,6 +245,7 @@ export class CounterComponent implements OnInit, OnDestroy {
     this.clearCopyState();
     this.stopTicking();
     this.clearPollTimer();
+    this.clearHoldTimer();
   }
 
   private clearCopyState(): void {
@@ -291,6 +301,14 @@ export class CounterComponent implements OnInit, OnDestroy {
         default:
           return;
       }
+    }
+
+    if (this.isHolding) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        this.skipHold();
+      }
+      return;
     }
 
     switch (event.key) {
@@ -1015,6 +1033,8 @@ export class CounterComponent implements OnInit, OnDestroy {
       recharges: this.held.recharges.map((r, i) => (i === index ? updated : r))
     };
     if (index === this.answeringIndex) {
+      // Resolved by the poll, nobody clicking anything — holds, same as a line that
+      // resolved synchronously (below).
       this.advanceToUnresolved();
     } else if (this.current?.rechargeId === rechargeId) {
       this.scheduleNextPoll(rechargeId);
@@ -1028,22 +1048,38 @@ export class CounterComponent implements OnInit, OnDestroy {
    * for an automatically-resolved recharge." Used on entering `waiting` (the common
    * synchronous case, §5.0) and after every answer/poll, in case a later line resolved
    * while an earlier one was being dealt with.
+   *
+   * `justAnswered` is true only right after a manual F8/F9 — the line at
+   * `answeringIndex` is already resolved, but staff just told the app the outcome
+   * themselves, so it is consumed with no pause
+   * (next-session-vendor-gateway-manual-fallback.md §1). Every OTHER resolved line
+   * this finds was resolved by the vendor with nobody watching — a synchronous
+   * `submit()` reply, or a poll — and gets `beginHold`'s brief, skippable pause
+   * first, which is also what fixes the gap §15 found: a line resolved
+   * synchronously, before this screen even showed it, used to be spliced straight
+   * into `answered[]` without ever being shown at all.
    */
-  private advanceToUnresolved(): void {
+  private advanceToUnresolved(justAnswered = false): void {
     this.clearPollTimer();
-    while (
-      this.held &&
-      this.answeringIndex < this.held.recharges.length &&
-      this.isResolved(this.held.recharges[this.answeringIndex])
-    ) {
-      this.answered.push(this.held.recharges[this.answeringIndex]);
-      this.answeringIndex += 1;
-    }
     if (!this.held || this.answeringIndex >= this.held.recharges.length) {
       this.startFresh();
       return;
     }
     const recharge = this.held.recharges[this.answeringIndex];
+    if (this.isResolved(recharge)) {
+      if (justAnswered) {
+        this.answered.push(recharge);
+        this.answeringIndex += 1;
+        this.advanceToUnresolved();
+        return;
+      }
+      this.beginHold(() => {
+        this.answered.push(recharge);
+        this.answeringIndex += 1;
+        this.advanceToUnresolved();
+      });
+      return;
+    }
     if (recharge.status === 'PENDING') {
       this.scheduleNextPoll(recharge.rechargeId);
       // Only while a PENDING line is actually on screen — not for every `waiting`
@@ -1057,6 +1093,47 @@ export class CounterComponent implements OnInit, OnDestroy {
 
   private isResolved(recharge: RechargeResponse): boolean {
     return recharge.status !== 'AWAITING_RECHARGE' && recharge.status !== 'PENDING';
+  }
+
+  /** The 3-second pause itself. `after` runs exactly once, either when the countdown
+   *  reaches zero or when `skipHold` is clicked — never both. */
+  private beginHold(after: () => void): void {
+    this.clearHoldTimer();
+    this.isHolding = true;
+    this.holdSecondsLeft = 3;
+    this.pendingAfterHold = after;
+    this.holdTimer = setInterval(() => {
+      this.holdSecondsLeft -= 1;
+      if (this.holdSecondsLeft <= 0) {
+        this.resolveHold();
+      }
+    }, 1000);
+  }
+
+  /** "Continue now" / "Next now" — skips whatever is left of the countdown. */
+  skipHold(): void {
+    this.resolveHold();
+  }
+
+  private resolveHold(): void {
+    const after = this.pendingAfterHold;
+    this.clearHoldTimer();
+    after?.();
+  }
+
+  private clearHoldTimer(): void {
+    if (this.holdTimer) {
+      clearInterval(this.holdTimer);
+      this.holdTimer = null;
+    }
+    this.isHolding = false;
+    this.pendingAfterHold = null;
+  }
+
+  /** Copy for the hold panel — whether finishing this hold ends the sale or just
+   *  moves to the next line of the same basket. */
+  get isLastRecharge(): boolean {
+    return !this.held || this.answeringIndex >= this.held.recharges.length - 1;
   }
 
   private clearPollTimer(): void {
@@ -1174,7 +1251,9 @@ export class CounterComponent implements OnInit, OnDestroy {
 
     // One at a time: three recharges mean three calls and three outcomes. There is
     // deliberately no complete-all, because recharge 3 failing would roll back 1 and 2.
-    this.advanceToUnresolved();
+    // `justAnswered` is true here — staff clicked F8/F9 themselves, so this one line
+    // is never held, only whatever auto-resolved line (if any) comes after it.
+    this.advanceToUnresolved(true);
   }
 
   /**
@@ -1246,6 +1325,7 @@ export class CounterComponent implements OnInit, OnDestroy {
   private startFresh(): void {
     this.stopTicking();
     this.clearPollTimer();
+    this.clearHoldTimer();
     this.state = 'entry';
     this.held = null;
     this.answered = [];

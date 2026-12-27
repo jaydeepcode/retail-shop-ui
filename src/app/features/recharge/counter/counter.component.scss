@@ -648,6 +648,10 @@ select {
   &.is-stuck {
     color: t.$bar-dim;
   }
+
+  &.is-failed {
+    color: #e0564f;
+  }
 }
 
 .held-kicker-dot {
@@ -658,6 +662,14 @@ select {
 
   &.is-stuck {
     background: t.$bar-dim;
+  }
+
+  &.is-done {
+    background: #3fb871;
+  }
+
+  &.is-failed {
+    background: #e0564f;
   }
 }
 

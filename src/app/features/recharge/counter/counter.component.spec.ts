@@ -410,7 +410,7 @@ describe('CounterComponent', () => {
 
   // ------------------------------------------------- vendor-pending (§6)
 
-  it('advances straight past a recharge the vendor already resolved, with no Yes/No panel shown', () => {
+  it('holds briefly on a recharge the vendor already resolved, with no Yes/No panel shown, then returns to entry', () => {
     addJioLine();
     counter.takePayment();
     const resolved = transaction();
@@ -418,9 +418,58 @@ describe('CounterComponent', () => {
     http.expectOne(`${base}/transactions`).flush(resolved);
     fixture.detectChanges();
 
-    // Resolved on the very same response — the waiting state never shows at all.
-    expect(counter.state).toBe('entry');
+    // Resolved on the very same response — but it still gets a moment on screen
+    // (next-session-vendor-gateway-manual-fallback.md §1) rather than vanishing
+    // the instant it resolves.
+    expect(counter.state).toBe('waiting');
+    expect(counter.isHolding).toBe(true);
     expect(fixture.nativeElement.querySelector('.answer-heading')).toBeNull();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Completed');
+    const ref = fixture.nativeElement.querySelector('#counter-vendor-ref') as HTMLInputElement;
+    expect(ref.value).toBe('5977763');
+
+    counter.skipHold();
+    fixture.detectChanges();
+    expect(counter.state).toBe('entry');
+  });
+
+  it('holds on a synchronously-failed recharge too, showing the vendor reason, before returning to entry', () => {
+    addJioLine();
+    counter.takePayment();
+    const failed = transaction();
+    failed.recharges = [{
+      ...failed.recharges[0],
+      status: 'FAILED',
+      failureReason: 'Low Balance'
+    }];
+    http.expectOne(`${base}/transactions`).flush(failed);
+    fixture.detectChanges();
+
+    expect(counter.state).toBe('waiting');
+    expect(counter.isHolding).toBe(true);
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Failed');
+    expect(text).toContain('Low Balance');
+
+    counter.skipHold();
+    fixture.detectChanges();
+    expect(counter.state).toBe('entry');
+  });
+
+  it('never holds on a line staff answered themselves with F8/F9', () => {
+    addJioLine();
+    counter.takePayment();
+    http.expectOne(`${base}/transactions`).flush(transaction());
+    fixture.detectChanges();
+
+    counter.markDone();
+    http.expectOne(`${base}/recharges/99051/complete`)
+      .flush({ ...transaction().recharges[0], status: 'COMPLETED' });
+    fixture.detectChanges();
+
+    expect(counter.isHolding).toBe(false);
+    expect(counter.state).toBe('entry');
   });
 
   it('shows the vendor status line and Check now, not the manual heading, while PENDING', () => {
@@ -474,7 +523,7 @@ describe('CounterComponent', () => {
     expect(fixture.nativeElement.querySelector('.check-now.is-prominent')).toBeTruthy();
   });
 
-  it('calls check-status for "Check now" and advances once it resolves', () => {
+  it('calls check-status for "Check now", holds briefly once it resolves, then advances', () => {
     addJioLine();
     counter.takePayment();
     const stuck = transaction();
@@ -494,6 +543,13 @@ describe('CounterComponent', () => {
     request.flush({ ...stuck.recharges[0], status: 'COMPLETED' });
     fixture.detectChanges();
 
+    // Resolved by a poll with nobody watching — holds (§1) rather than snapping
+    // straight to entry.
+    expect(counter.state).toBe('waiting');
+    expect(counter.isHolding).toBe(true);
+
+    counter.skipHold();
+    fixture.detectChanges();
     expect(counter.state).toBe('entry');
   });
 
